@@ -55,12 +55,12 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.PlatformAbstractions" Version="1.1.0" />
-    <PackageReference Include="Microting.eForm" Version="11.0.1" />
+    <PackageReference Include="Microting.eForm" Version="11.0.2" />
     <PackageReference Include="Microting.EformAngularFrontendBase" Version="11.0.0" />
     <PackageReference Include="Microting.eFormApi.BasePn" Version="11.0.1" />
     <PackageReference Include="PureOtp" Version="1.0.0.1" />
-    <PackageReference Include="Sentry" Version="7.0.1" />
-    <PackageReference Include="Sentry.AspNetCore" Version="7.0.1" />
+    <PackageReference Include="Sentry" Version="7.1.0" />
+    <PackageReference Include="Sentry.AspNetCore" Version="7.1.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
     <PackageReference Include="McMaster.NETCore.Plugins" Version="2.0.0" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
