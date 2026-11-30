@@ -35,12 +35,17 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Services.Cache.AuthCache;
 
 public static class AuthServiceCollectionExtensions
 {
+    // Plugin SignalR hubs live under /hub (e.g. /hub/backend-configuration, /hub/kanban).
+    private const string HubPathPrefix = "/hub";
+    private const string HubAccessTokenQueryKey = "access_token";
+
     public static void AddEFormAuth(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -111,6 +116,23 @@ public static class AuthServiceCollectionExtensions
                 cfg.RequireHttpsMetadata = false;
                 cfg.SaveToken = true;
                 cfg.TokenValidationParameters = tokenValidationParameters;
+                // SignalR WebSocket and server-sent events connections cannot send headers, so
+                // their clients pass the token as ?access_token=. Accept it on hub paths only.
+                var onMessageReceived = cfg.Events.OnMessageReceived;
+                cfg.Events.OnMessageReceived = async context =>
+                {
+                    await onMessageReceived(context);
+                    if (context.Token == null &&
+                        context.Request.Path.StartsWithSegments(HubPathPrefix) &&
+                        !context.Request.Headers.ContainsKey(HeaderNames.Authorization))
+                    {
+                        var supplied = context.Request.Query[HubAccessTokenQueryKey];
+                        if (!string.IsNullOrEmpty(supplied))
+                        {
+                            context.Token = supplied.ToString();
+                        }
+                    }
+                };
             });
 
         services.AddAuthorization(options =>
