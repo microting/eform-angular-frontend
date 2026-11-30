@@ -696,9 +696,9 @@ body.theme-workspace {
       margin-top: var(--spacing-sm, 8px);
     }
   }
-  // Scroll wrapper doubles as the frame for its table.
+  // Scroll wrapper doubles as the frame for its table. No height cap: a 220px
+  // cap hid all rows past the third in the app.
   .table-scroll {
-    max-height: 220px;
     overflow: auto;
     border: 1px solid var(--md-surface-variant);
     border-radius: var(--radius-lg, 8px);
