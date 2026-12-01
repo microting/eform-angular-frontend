@@ -83,7 +83,6 @@ public sealed class CentralAwareSignInManagerTests : DbTestFixture, IDisposable
     public void Dispose()
     {
         _metrics?.Dispose();
-        GC.SuppressFinalize(this);
     }
 
     private SignInManager<EformUser> SignInManager
