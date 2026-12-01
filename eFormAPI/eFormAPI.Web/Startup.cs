@@ -45,6 +45,8 @@ using Hosting.SentryIntegration;
 using Microsoft.AspNetCore.Routing;
 using Infrastructure.Models.Settings.Plugins;
 using Infrastructure.Models.DelegatedAccess;
+using Infrastructure.Models.CentralLogin;
+using Services.CentralLogin;
 using Services;
 using Services.Security;
 using Microsoft.AspNetCore.Builder;
@@ -260,6 +262,9 @@ public class Startup(IConfiguration configuration)
         services.ConfigureDbOptions<ConnectionStringsSdk>(configurationSection);
         services.ConfigureDbOptions<EformTokenOptions>(Configuration.GetSection("EformTokenOptions"));
         services.ConfigureDbOptions<DelegatedAccessOptions>(Configuration.GetSection("DelegatedAccess"));
+        services.ConfigureDbOptions<IdentityModeOptions>(Configuration.GetSection("Identity"));
+        services.AddScoped<ISiteAddressProvider, SiteAddressProvider>();
+        services.AddHttpClient<ICentralIdentityClient, CentralIdentityClient>(c => c.Timeout = TimeSpan.FromSeconds(3));
         services.ConfigureDbOptions<PluginStoreSettings>(Configuration.GetSection("PluginStoreSettings"));
         // Database plugins options
         foreach (var plugin in Program.EnabledPlugins)

@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
+using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
+using eFormAPI.Web.Services.CentralLogin;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using NUnit.Framework;
+
+namespace eFormAPI.Web.Tests;
+
+[TestFixture]
+public sealed class CentralIdentityClientTests
+{
+    private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = new();
+        public List<string> Bodies { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests.Add(request);
+            Bodies.Add(request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct));
+            return respond(request);
+        }
+    }
+
+    private static HttpResponseMessage Json(string json, HttpStatusCode code = HttpStatusCode.OK)
+        => new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private static CentralIdentityClient Make(
+        HttpMessageHandler handler, string serverUrl = "https://portal.example.org/central", string secret = "s3cret",
+        string customerNo = "855", string audience = "", string siteAddress = "", ISiteAddressProvider? site = null)
+    {
+        if (site == null)
+        {
+            site = Substitute.For<ISiteAddressProvider>();
+            site.GetSiteAddressAsync().Returns(siteAddress);
+        }
+        return new CentralIdentityClient(
+            new HttpClient(handler),
+            Monitor(new IdentityModeOptions { ServerUrl = serverUrl, ClientSecret = secret, CustomerNo = customerNo }),
+            Monitor(new DelegatedAccessOptions { Audience = audience }),
+            site,
+            NullLogger<CentralIdentityClient>.Instance);
+    }
+
+    private static IOptionsMonitor<T> Monitor<T>(T v)
+    {
+        var m = Substitute.For<IOptionsMonitor<T>>();
+        m.CurrentValue.Returns(v);
+        return m;
+    }
+
+    private static Task<CentralVerifyOutcome> Verify(CentralIdentityClient c)
+        => c.VerifyAsync(7, "acc-1", "pw", "stamp", CancellationToken.None);
+
+    [TestCase("ok", CentralVerifyOutcome.Ok)]
+    [TestCase("invalid", CentralVerifyOutcome.Invalid)]
+    [TestCase("locked", CentralVerifyOutcome.Locked)]
+    [TestCase("disabled", CentralVerifyOutcome.Disabled)]
+    [TestCase("stale", CentralVerifyOutcome.Stale)]
+    [TestCase("not_linked", CentralVerifyOutcome.NotLinked)]
+    [TestCase("surprise", CentralVerifyOutcome.Unreachable)]
+    public async Task Verify_MapsEveryResult(string result, CentralVerifyOutcome expected)
+    {
+        var c = Make(new Stub(_ => Json($"{{\"result\":\"{result}\"}}")));
+        Assert.That(await Verify(c), Is.EqualTo(expected));
+    }
+
+    private static IEnumerable<Exception> TransportFailures()
+    {
+        yield return new TaskCanceledException();
+        yield return new HttpRequestException("down");
+    }
+
+    [TestCaseSource(nameof(TransportFailures))]
+    public async Task Verify_TransportFailure_IsUnreachable(Exception failure)
+    {
+        var c = Make(new ThrowingHandler(failure));
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+    }
+
+    [Test]
+    public async Task SiteAddressLookupThrows_IsUnreachable()
+    {
+        var stub = new Stub(_ => Json("{\"result\":\"ok\"}"));
+        var site = Substitute.For<ISiteAddressProvider>();
+        site.GetSiteAddressAsync().Returns<string>(_ => throw new InvalidOperationException("db down"));
+        var c = Make(stub, customerNo: "", site: site);
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None), Is.False);
+        Assert.That(stub.Requests, Is.Empty);
+    }
+
+    [Test]
+    public async Task Verify_500_IsUnreachable()
+    {
+        var c = Make(new Stub(_ => Json("{}", HttpStatusCode.InternalServerError)));
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+    }
+
+    [TestCase("", "s3cret")]
+    [TestCase("https://portal.example.org/central", "")]
+    public async Task Verify_NoConfig_IsUnreachable_WithoutCallingNetwork(string url, string secret)
+    {
+        var stub = new Stub(_ => Json("{\"result\":\"ok\"}"));
+        var c = Make(stub, url, secret);
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None), Is.False);
+        await c.ForgotAsync("jane.doe@example.org", CancellationToken.None);
+        Assert.That(await c.StatusAsync(new[] { 1 }, CancellationToken.None), Is.Null);
+        Assert.That(stub.Requests, Is.Empty);
+    }
+
+    [Test]
+    public async Task NoCustomerNo_IsUnreachable_WithoutCallingNetwork()
+    {
+        var stub = new Stub(_ => Json("{\"result\":\"ok\"}"));
+        var c = Make(stub, customerNo: "", siteAddress: "https://tenant.example.org");
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+        Assert.That(stub.Requests, Is.Empty);
+    }
+
+    [TestCase("855", "", "", "855")]
+    [TestCase("855", "922", "966.microting.com", "855")]
+    [TestCase("", "922", "966.microting.com", "922")]
+    [TestCase("", "", "https://966.microting.com", "966")]
+    [TestCase("", "", "966.microting.com", "966")]
+    [TestCase("abc", "0", "https://966.microting.com/x", "966")]
+    public async Task SendsBasicAuth_WithCustomerNo(string cfg, string aud, string site, string expectedNo)
+    {
+        var stub = new Stub(_ => Json("{\"result\":\"ok\"}"));
+        var c = Make(stub, customerNo: cfg, audience: aud, siteAddress: site);
+        await Verify(c);
+        var header = stub.Requests[0].Headers.Authorization!;
+        Assert.That(header.Scheme, Is.EqualTo("Basic"));
+        Assert.That(Encoding.UTF8.GetString(Convert.FromBase64String(header.Parameter!)), Is.EqualTo($"{expectedNo}:s3cret"));
+        Assert.That(stub.Requests[0].RequestUri!.ToString(), Is.EqualTo("https://portal.example.org/central/verify"));
+    }
+
+    [Test]
+    public async Task Sync_PostsContractBody_AndReturnsOk()
+    {
+        var stub = new Stub(_ => Json("{\"ok\":true}"));
+        var c = Make(stub);
+        var payload = new CentralSyncPayload
+        {
+            TenantUserId = 3, AccountId = "a", PasswordHash = "hash-1", SecurityStamp = "stamp-1", Email = "jane.doe@example.org",
+        };
+        Assert.That(await c.SyncAsync(payload, CancellationToken.None), Is.True);
+        Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Post));
+        Assert.That(stub.Requests[0].RequestUri!.AbsolutePath, Does.EndWith("/sync"));
+        Assert.That(stub.Bodies[0], Does.Contain("\"tenantUserId\":3").And.Contain("\"twoFactorEnabled\":false")
+            .And.Contain("\"passwordHash\":\"hash-1\"").And.Contain("\"securityStamp\":\"stamp-1\"")
+            .And.Contain("\"email\":\"jane.doe@example.org\""));
+    }
+
+    [Test]
+    public async Task Status_GetsList_WithIdsInQuery()
+    {
+        var stub = new Stub(_ => Json("[{\"tenantUserId\":3,\"accountId\":\"a\",\"twoFactorEnabled\":true,\"locked\":false,\"methods\":[\"password\"]}]"));
+        var status = await Make(stub).StatusAsync(new[] { 3, 4 }, CancellationToken.None);
+        Assert.That(status, Has.Count.EqualTo(1));
+        Assert.That(status![0].Methods, Is.EqualTo(new[] { "password" }));
+        Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Get));
+        Assert.That(stub.Requests[0].RequestUri!.Query, Is.EqualTo("?tenantUserIds=3,4"));
+    }
+
+    [Test]
+    public async Task Forgot_PostsIdentifier_ToForgotPath()
+    {
+        var stub = new Stub(_ => Json("{}"));
+        await Make(stub).ForgotAsync("jane.doe@example.org", CancellationToken.None);
+        Assert.That(stub.Requests[0].RequestUri!.AbsolutePath, Does.EndWith("/forgot"));
+        Assert.That(stub.Bodies[0], Does.Contain("\"identifier\":\"jane.doe@example.org\""));
+    }
+
+    [TestCase("Central", IdentityMode.Central)]
+    [TestCase("central", IdentityMode.Central)]
+    [TestCase("SHADOW", IdentityMode.Shadow)]
+    [TestCase("", IdentityMode.Local)]
+    [TestCase("bogus", IdentityMode.Local)]
+    [TestCase("7", IdentityMode.Local)]
+    public void ParsedMode_IsCaseInsensitive_UnknownIsLocal(string raw, IdentityMode expected)
+        => Assert.That(new IdentityModeOptions { Mode = raw }.ParsedMode, Is.EqualTo(expected));
+
+    private sealed class ThrowingHandler(Exception e) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            => throw e;
+    }
+}
