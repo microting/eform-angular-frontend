@@ -15,7 +15,10 @@ describe('LoginComponent (central login)', () => {
   let settings: {loginPageSettingsModel: Partial<LoginPageSettingsModel>; loginPageSettingsLoaded$: ReplaySubject<LoginPageSettingsModel>};
 
   /** The login page at `url`, after AuthComponent has loaded `model` from api/settings/login-page. */
-  async function open(url: string, model: Partial<LoginPageSettingsModel>, isAuth = false) {
+  async function open(url: string, model: Partial<LoginPageSettingsModel>, isAuth = false,
+                      hostname = '950.microting.com') {
+    vi.spyOn(LoginComponent.prototype as unknown as {tenantHostname: () => string}, 'tenantHostname')
+      .mockReturnValue(hostname);
     settings = {loginPageSettingsModel: model, loginPageSettingsLoaded$: new ReplaySubject(1)};
     settings.loginPageSettingsLoaded$.next(model as LoginPageSettingsModel);
     TestBed.configureTestingModule({
@@ -37,7 +40,10 @@ describe('LoginComponent (central login)', () => {
     return {navigate, element: harness.routeNativeElement as HTMLElement};
   }
 
-  beforeEach(() => TestBed.resetTestingModule());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
 
   it('shows the my.microting.com button when the tenant is in Shadow or Central', async () => {
     const {element, navigate} = await open('/auth', {centralLogin: true, webRedirect: false});
@@ -82,6 +88,13 @@ describe('LoginComponent (central login)', () => {
   it('shows the forgot-password link with SendGrid in any mode', async () => {
     const {element} = await open('/auth', {centralLogin: false, centralMode: false, webRedirect: false, isSendGridExists: true});
     expect(element.querySelector('.ds-login-submit__link')).not.toBeNull();
+  });
+
+  it('on a custom domain (no customerNo in the hostname) hides the button and does not redirect', async () => {
+    const {element, navigate} = await open('/auth', {centralLogin: true, webRedirect: true}, false, 'eform.example.org');
+    expect(element.querySelector('#centralLoginBtn')).toBeNull();
+    expect(element.querySelector('#loginBtn')).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalledWith(['/auth/central/start']);
   });
 
   it('does not redirect a browser that is already signed in', async () => {

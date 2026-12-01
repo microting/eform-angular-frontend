@@ -1,14 +1,18 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
 using eFormAPI.Web.Controllers;
+using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using eFormAPI.Web.Integration.Tests.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
 using NSubstitute;
 using NUnit.Framework;
@@ -26,6 +30,8 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
 {
     private IAccountService _accountService;
     private ICentralIdentityClient _centralClient;
+    private EmailSettings _emailSettings;
+    private RecordingLogger<AccountController> _log;
 
     public override void DoSetup()
     {
@@ -33,6 +39,8 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
         _accountService.ForgotPassword(Arg.Any<ForgotPasswordModel>())
             .Returns(new OperationResult(true));
         _centralClient = Substitute.For<ICentralIdentityClient>();
+        _emailSettings = new EmailSettings { SendGridKey = "configured-for-tests" };
+        _log = new RecordingLogger<AccountController>();
     }
 
     private AccountController Controller(IdentityTestHost host, string mode)
@@ -46,7 +54,16 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
             host.UserManager,
             Substitute.For<ILocalizationService>(),
             identity,
-            _centralClient);
+            _centralClient,
+            EmailOptions(),
+            _log);
+    }
+
+    private IDbOptions<EmailSettings> EmailOptions()
+    {
+        var options = Substitute.For<IDbOptions<EmailSettings>>();
+        options.Value.Returns(_ => _emailSettings);
+        return options;
     }
 
     [Test]
@@ -121,5 +138,50 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
 
         await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
         await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+    }
+
+    [Test]
+    public async Task ForgotPassword_CentralUnlinked_NoSendGrid_GenericSuccess_NoMail()
+    {
+        _emailSettings.SendGridKey = "";
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+
+        var result = await Controller(host, "Central")
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        Assert.That(result.Success, Is.True, "the same answer as a sent mail");
+        await _accountService.DidNotReceive().ForgotPassword(Arg.Any<ForgotPasswordModel>());
+        await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+        var logged = _log.At(LogLevel.Information).Single();
+        Assert.That(logged, Does.Contain("no reset mail sent"));
+        Assert.That(logged, Does.Not.Contain(user.Email), "the address is never logged");
+    }
+
+    [Test]
+    public async Task ForgotPassword_CentralUnknownEmail_NoSendGrid_GenericSuccess()
+    {
+        _emailSettings.SendGridKey = null;
+        await using var host = new IdentityTestHost(DbContext);
+
+        var result = await Controller(host, "Central")
+            .ForgotPassword(new ForgotPasswordModel { Email = $"nobody-{Guid.NewGuid():N}@example.test" },
+                CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _accountService.DidNotReceive().ForgotPassword(Arg.Any<ForgotPasswordModel>());
+    }
+
+    [Test]
+    public async Task ForgotPassword_LocalUnlinked_NoSendGrid_UsesExistingService()
+    {
+        _emailSettings.SendGridKey = "";
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+
+        await Controller(host, "Local")
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
     }
 }

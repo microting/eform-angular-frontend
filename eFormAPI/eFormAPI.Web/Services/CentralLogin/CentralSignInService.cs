@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.Auth;
 using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 
 namespace eFormAPI.Web.Services.CentralLogin;
 
@@ -23,8 +25,9 @@ namespace eFormAPI.Web.Services.CentralLogin;
 /// The user is resolved ONLY by (<see cref="ExternalLoginProviders.MyMicrotingCentral"/>,
 /// <c>sub</c>), and the assertion's <c>tuid</c> must name that same user, so a link and an
 /// assertion have to agree before anyone gets in. Never provisions, never writes. The same
-/// levers that stop a password login stop this one (inactive, unconfirmed email), user Id 1
-/// and delegated principals are never targets. Unlike delegated sign-in, admins may sign in:
+/// levers that stop a password login stop this one (inactive, unconfirmed email, the tenant's
+/// forced two-factor for a user who has not enrolled), user Id 1 and delegated principals are
+/// never targets. Unlike delegated sign-in, admins may sign in:
 /// these are the tenant's own users, whose roles the tenant gave them.
 ///
 /// This file is on NoRuntimeBindingSourceTests' link-API allowlist: it reads the central link
@@ -34,6 +37,7 @@ public sealed class CentralSignInService(
     UserManager<EformUser> userManager,
     IAuthService authService,
     IUserService userService,
+    IDbOptions<ApplicationSettings> appSettings,
     ILogger<CentralSignInService> logger) : ICentralSignInService
 {
     /// <summary>
@@ -88,6 +92,16 @@ public sealed class CentralSignInService(
         if (await userManager.IsLockedOutAsync(user))
         {
             logger.LogWarning("Central sign-in refused: local user {UserId} is locked out (jti {JwtId}).", user.Id, jwtId);
+            return Refused();
+        }
+
+        // The tenant forces two-factor and this user has not enrolled: enrolment happens in the
+        // tenant's own login (?local=1), as AuthService requires, never by skipping it here.
+        if (appSettings.Value.IsTwoFactorForced && !CentralAwareSignInManager.TwoFactorOn(user))
+        {
+            logger.LogWarning(
+                "Central sign-in refused: two-factor is forced and local user {UserId} has not enrolled (jti {JwtId}).",
+                user.Id, jwtId);
             return Refused();
         }
 

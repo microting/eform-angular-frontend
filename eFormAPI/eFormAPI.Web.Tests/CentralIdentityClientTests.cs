@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -96,7 +97,8 @@ public sealed class CentralIdentityClientTests
         site.GetSiteAddressAsync().Returns<string>(_ => throw new InvalidOperationException("db down"));
         var c = Make(stub, customerNo: "", site: site);
         Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
-        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None), Is.False);
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None),
+            Is.EqualTo(CentralSyncOutcome.Unreachable));
         Assert.That(stub.Requests, Is.Empty);
     }
 
@@ -114,7 +116,8 @@ public sealed class CentralIdentityClientTests
         var stub = new Stub(_ => Json("{\"result\":\"ok\"}"));
         var c = Make(stub, url, secret);
         Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
-        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None), Is.False);
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None),
+            Is.EqualTo(CentralSyncOutcome.Unreachable));
         await c.ForgotAsync("jane.doe@example.org", CancellationToken.None);
         Assert.That(await c.StatusAsync(new[] { 1 }, CancellationToken.None), Is.Null);
         Assert.That(stub.Requests, Is.Empty);
@@ -155,12 +158,32 @@ public sealed class CentralIdentityClientTests
         {
             TenantUserId = 3, AccountId = "a", PasswordHash = "hash-1", SecurityStamp = "stamp-1", Email = "jane.doe@example.org",
         };
-        Assert.That(await c.SyncAsync(payload, CancellationToken.None), Is.True);
+        Assert.That(await c.SyncAsync(payload, CancellationToken.None), Is.EqualTo(CentralSyncOutcome.Accepted));
         Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Post));
         Assert.That(stub.Requests[0].RequestUri!.AbsolutePath, Does.EndWith("/sync"));
         Assert.That(stub.Bodies[0], Does.Contain("\"tenantUserId\":3").And.Contain("\"twoFactorEnabled\":false")
             .And.Contain("\"passwordHash\":\"hash-1\"").And.Contain("\"securityStamp\":\"stamp-1\"")
             .And.Contain("\"email\":\"jane.doe@example.org\""));
+    }
+
+    [TestCase(HttpStatusCode.OK, "{\"ok\":false}", CentralSyncOutcome.NotAccepted)]
+    [TestCase(HttpStatusCode.OK, "not json", CentralSyncOutcome.NotAccepted)]
+    [TestCase(HttpStatusCode.NotFound, "{}", CentralSyncOutcome.NotAccepted)]
+    [TestCase(HttpStatusCode.UnprocessableEntity, "{}", CentralSyncOutcome.NotAccepted)]
+    [TestCase(HttpStatusCode.InternalServerError, "{}", CentralSyncOutcome.Unreachable)]
+    [TestCase(HttpStatusCode.BadGateway, "{}", CentralSyncOutcome.Unreachable)]
+    public async Task Sync_MapsAnswers(HttpStatusCode code, string body, CentralSyncOutcome expected)
+    {
+        var c = Make(new Stub(_ => Json(body, code)));
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None), Is.EqualTo(expected));
+    }
+
+    [TestCaseSource(nameof(TransportFailures))]
+    public async Task Sync_TransportFailure_IsUnreachable(Exception failure)
+    {
+        var c = Make(new ThrowingHandler(failure));
+        Assert.That(await c.SyncAsync(new CentralSyncPayload(), CancellationToken.None),
+            Is.EqualTo(CentralSyncOutcome.Unreachable));
     }
 
     private static CentralCreateAccountPayload NewAccount() => new()
@@ -217,6 +240,42 @@ public sealed class CentralIdentityClientTests
         Assert.That(status![0].Methods, Is.EqualTo(new[] { "password" }));
         Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Get));
         Assert.That(stub.Requests[0].RequestUri!.Query, Is.EqualTo("?tenantUserIds=3,4"));
+    }
+
+    [Test]
+    public async Task Status_ChunksIdsAndMergesTheAnswers()
+    {
+        var stub = new Stub(request =>
+        {
+            var ids = request.RequestUri!.Query["?tenantUserIds=".Length..].Split(',');
+            return Json("[" + string.Join(",", ids.Select(id => $"{{\"tenantUserId\":{id},\"methods\":[]}}")) + "]");
+        });
+        var ids = Enumerable.Range(1, 2 * CentralIdentityClient.StatusChunkSize + 1).ToArray();
+
+        var status = await Make(stub).StatusAsync(ids, CancellationToken.None);
+
+        Assert.That(stub.Requests, Has.Count.EqualTo(3));
+        Assert.That(stub.Requests.Select(r => r.RequestUri!.Query.Split(',').Length),
+            Is.EqualTo(new[] { CentralIdentityClient.StatusChunkSize, CentralIdentityClient.StatusChunkSize, 1 }));
+        Assert.That(status!.Select(s => s.TenantUserId), Is.EqualTo(ids), "every chunk's answer, merged in order");
+    }
+
+    [Test]
+    public async Task Status_AnyChunkFails_IsNull()
+    {
+        var calls = 0;
+        var stub = new Stub(_ => ++calls == 2 ? Json("{}", HttpStatusCode.BadGateway) : Json("[]"));
+        var ids = Enumerable.Range(1, CentralIdentityClient.StatusChunkSize + 1).ToArray();
+
+        Assert.That(await Make(stub).StatusAsync(ids, CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task Status_NoIds_IsEmpty_WithoutCallingNetwork()
+    {
+        var stub = new Stub(_ => Json("[]"));
+        Assert.That(await Make(stub).StatusAsync(Array.Empty<int>(), CancellationToken.None), Is.Empty);
+        Assert.That(stub.Requests, Is.Empty);
     }
 
     [Test]

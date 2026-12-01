@@ -9,6 +9,13 @@ import {test, expect, Page, Route} from '@playwright/test';
 
 const STATE_KEY = 'centralSignInState';
 
+/**
+ * The app as a customer tenant sees it: a customerNo as the hostname's first label, which the
+ * button and WebRedirect need (a custom domain has none). Chromium resolves every *.localhost
+ * name to the loopback address, so this is the same server as baseURL.
+ */
+const TENANT = 'http://950.localhost:4200';
+
 /** An unsigned assertion carrying `state`: the callback page only reads, never verifies, it. */
 function assertionWithState(state: string): string {
   const b64url = (text: string) => Buffer.from(text).toString('base64url');
@@ -38,7 +45,7 @@ test.describe('Central login', () => {
 
   test('shows the my.microting.com button when the tenant is in Central mode', async ({page}) => {
     await stubLoginPageSettings(page, true, false);
-    await page.goto('/auth');
+    await page.goto(`${TENANT}/auth`);
 
     await expect(page.locator('#loginBtn')).toBeVisible();
     const button = page.locator('#centralLoginBtn');
@@ -46,11 +53,21 @@ test.describe('Central login', () => {
     await expect(button).toHaveAttribute('href', '/auth/central/start');
   });
 
-  test('WebRedirect navigates to central/start', async ({page}) => {
+  test('WebRedirect goes through central/start to the portal login', async ({page}) => {
+    await stubLoginPageSettings(page, true, true);
+    await page.goto(`${TENANT}/auth`);
+
+    await expect(page).toHaveURL(
+      /^https:\/\/my\.microting\.com\/p\/my-microting-pn\/central\/login\?customerNo=950&state=/);
+  });
+
+  test('a hostname without a customerNo (custom domain) shows the plain form and does not redirect', async ({page}) => {
     await stubLoginPageSettings(page, true, true);
     await page.goto('/auth');
 
-    await expect(page).toHaveURL(/\/auth\/central\/start$/);
+    await expect(page.locator('#loginBtn')).toBeVisible();
+    await expect(page.locator('#centralLoginBtn')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/auth$/);
   });
 
   test('?local=1 shows the plain form', async ({page}) => {

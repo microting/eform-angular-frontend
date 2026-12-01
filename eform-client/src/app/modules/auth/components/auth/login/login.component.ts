@@ -16,6 +16,7 @@ import {selectAuthIsAuth} from 'src/app/state';
 import {applicationLanguages} from "src/app/common/const";
 import { NgIf } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
+import {tenantCustomerNo} from '../../../delegated-state';
 
 @AutoUnsubscribe()
 @Component({
@@ -40,9 +41,23 @@ export class LoginComponent implements OnInit, OnDestroy {
     return !!settings?.isSendGridExists || !!settings?.centralMode;
   }
 
-  /** The tenant is in Shadow or Central mode; `?local=1` (break-glass) shows the plain form. */
+  /**
+   * The tenant is in Shadow or Central mode; `?local=1` (break-glass) shows the plain form.
+   * Hidden on a custom domain too: without a customerNo in the hostname the portal round trip
+   * cannot start (CentralStartComponent would only show its refusal).
+   */
   get showCentralLogin(): boolean {
-    return !this.localLogin && !!this.settingsService.loginPageSettingsModel?.centralLogin;
+    return !this.localLogin && this.hasCustomerNo && !!this.settingsService.loginPageSettingsModel?.centralLogin;
+  }
+
+  /** This tenant's hostname carries a customerNo (`950.microting.com`), as the portal round trip needs. */
+  private get hasCustomerNo(): boolean {
+    return tenantCustomerNo(this.tenantHostname()) !== null;
+  }
+
+  /** Seam for tests. This tenant's own, server-controlled hostname. */
+  protected tenantHostname(): string {
+    return window.location.hostname;
   }
 
   formLogin: FormGroup;
@@ -110,7 +125,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       this.router.navigate(['/']).then();
     });
     this.localLogin = this.route.snapshot.queryParamMap.get('local') === '1';
-    if (!this.localLogin) {
+    if (!this.localLogin && this.hasCustomerNo) {
       // WebRedirect: in Central mode the login page goes straight to my.microting.com.
       this.webRedirectSub$ = this.settingsService.loginPageSettingsLoaded$.pipe(
         take(1),

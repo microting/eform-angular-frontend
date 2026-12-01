@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
@@ -23,8 +26,20 @@ public class CentralIdentityController(ICentralMirrorService centralMirrorServic
     public Task<OperationResult> ApplyMirror([FromBody] CentralMirrorPayload model)
         => centralMirrorService.ApplyMirrorAsync(model);
 
-    // GET api/identity/central-status
+    // GET api/identity/central-status?tenantUserIds=3,4 (the users list asks for its visible page;
+    // without the parameter, every linked user)
     [HttpGet("central-status")]
-    public Task<OperationDataResult<List<CentralStatusItem>>> GetStatus(CancellationToken ct)
-        => centralMirrorService.GetStatusAsync(ct);
+    public Task<OperationDataResult<List<CentralStatusItem>>> GetStatus([FromQuery] string? tenantUserIds,
+        CancellationToken ct)
+        => centralMirrorService.GetStatusAsync(ParseIds(tenantUserIds), ct);
+
+    /// <summary>Comma-separated positive ids; anything else in the list is ignored. Null when absent.</summary>
+    private static int[]? ParseIds(string? tenantUserIds)
+        => tenantUserIds == null
+            ? null
+            : tenantUserIds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
+                .Where(n => n > 0)
+                .Distinct()
+                .ToArray();
 }

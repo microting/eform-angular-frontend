@@ -62,6 +62,7 @@ public class CentralSignInServiceTests : DbTestFixture
     private MemoryCache _cache;
     private IdentityModeOptions _identity;
     private DelegatedAccessOptions _delegated;
+    private ApplicationSettings _appSettings;
 
     [SetUp]
     public void SetUpKeys()
@@ -71,6 +72,7 @@ public class CentralSignInServiceTests : DbTestFixture
         _cache = new MemoryCache(new MemoryCacheOptions());
         _identity = new IdentityModeOptions { Mode = "Central", CustomerNo = CustomerNo };
         _delegated = new DelegatedAccessOptions();
+        _appSettings = new ApplicationSettings();
     }
 
     [TearDown]
@@ -101,7 +103,7 @@ public class CentralSignInServiceTests : DbTestFixture
             factory, _cache, NullLogger<DelegatedAssertionValidator>.Instance);
     }
 
-    private static CentralSignInService Service(IdentityTestHost host)
+    private CentralSignInService Service(IdentityTestHost host)
     {
         var tokenOptions = Substitute.For<IOptions<EformTokenOptions>>();
         tokenOptions.Value.Returns(new EformTokenOptions
@@ -110,7 +112,7 @@ public class CentralSignInServiceTests : DbTestFixture
             Issuer = "tenant-under-test"
         });
         var appSettings = Substitute.For<IDbOptions<ApplicationSettings>>();
-        appSettings.Value.Returns(new ApplicationSettings());
+        appSettings.Value.Returns(_ => _appSettings);
         var userService = Substitute.For<IUserService>();
         userService.GetFirstUserIdInDb().Returns(1);
         var claimsService = Substitute.For<IClaimsService>();
@@ -133,7 +135,7 @@ public class CentralSignInServiceTests : DbTestFixture
             claimsService,
             Substitute.For<IAuthCacheService>());
 
-        return new CentralSignInService(host.UserManager, authService, userService,
+        return new CentralSignInService(host.UserManager, authService, userService, appSettings,
             NullLogger<CentralSignInService>.Instance);
     }
 
@@ -344,6 +346,30 @@ public class CentralSignInServiceTests : DbTestFixture
         await host.LockOutAsync(user.Id);
 
         AssertRefused(await Post(Controller(host), MintCentral(accountId, user.Id)));
+    }
+
+    [Test]
+    public async Task Central_TwoFactorForced_NotEnrolled_Refused()
+    {
+        _appSettings.IsTwoFactorForced = true;
+        await using var host = await NewHostAsync();
+        var (user, accountId) = await LinkedUserAsync(host, EformRole.User);
+
+        AssertRefused(await Post(Controller(host), MintCentral(accountId, user.Id)));
+    }
+
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task Central_TwoFactorForced_Enrolled_ReturnsToken(bool twoFactorEnabled, bool authenticatorEnabled)
+    {
+        _appSettings.IsTwoFactorForced = true;
+        await using var host = await NewHostAsync();
+        var (user, accountId) = await LinkedUserAsync(host, EformRole.User);
+        user.TwoFactorEnabled = twoFactorEnabled;
+        user.IsGoogleAuthenticatorEnabled = authenticatorEnabled;
+        Assert.That((await host.UserManager.UpdateAsync(user)).Succeeded, Is.True);
+
+        AssertToken(await Post(Controller(host), MintCentral(accountId, user.Id)));
     }
 
     [Test]

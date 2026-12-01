@@ -269,6 +269,8 @@ public class Startup(IConfiguration configuration)
         services.ConfigureDbOptions<IdentityModeOptions>(Configuration.GetSection("Identity"));
         services.AddScoped<ISiteAddressProvider, SiteAddressProvider>();
         services.AddHttpClient<ICentralIdentityClient, CentralIdentityClient>(c => c.Timeout = TimeSpan.FromSeconds(3));
+        // Re-pushes every linked user at start-up and every 6 h in Shadow/Central; does nothing in Local.
+        services.AddHostedService<CentralReconcileService>();
         services.ConfigureDbOptions<PluginStoreSettings>(Configuration.GetSection("PluginStoreSettings"));
         // Database plugins options
         foreach (var plugin in Program.EnabledPlugins)

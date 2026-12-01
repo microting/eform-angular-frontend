@@ -46,7 +46,7 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { EformPaginationComponent } from '../../../../../common/modules/eform-shared/components/eform-pagination/eform-pagination.component';
-import {centralLoginBadges, LoginBadge} from './central-login-badges';
+import {centralLoginBadges, LoginBadge, withLoginColumn} from './central-login-badges';
 
 /** What the Login column shows for one linked user. */
 interface CentralLoginRow {
@@ -80,8 +80,11 @@ export class UsersPageComponent implements OnInit, OnDestroy {
 
   spinnerStatus: boolean;
   isChecked = true;
-  /** my.microting.com sign-in status per linked user; null hides the Login column. */
+  /** my.microting.com sign-in status per linked user of the visible page; null hides the Login column. */
   centralLoginStatus: Map<number, CentralLoginRow> | null = null;
+  /** An admin on a Shadow or Central tenant: the Login column is asked for on every page load. */
+  centralLoginEnabled = false;
+  centralLoginEnabledSub$: Subscription;
   centralLoginStatusSub$: Subscription;
 
   tableHeaders: MtxGridColumn[] = [
@@ -131,7 +134,7 @@ export class UsersPageComponent implements OnInit, OnDestroy {
     this.getUserInfoList();
     this.getTwoFactorInfo();
     this.getSecurityGroups();
-    this.getCentralLoginStatus();
+    this.initCentralLogin();
     // this.getCurrentUserClaimsAsyncSub$ = this.authStateService.currentUserClaimsAsync.subscribe(x => {
     //   if(x.usersUpdate || x.usersDelete) {
     //     this.tableHeaders = [...this.tableHeaders.filter(x => x.field !== 'actions'),
@@ -182,14 +185,26 @@ export class UsersPageComponent implements OnInit, OnDestroy {
    * the tenant is in Shadow or Central mode, and only when my.microting.com answered. Any
    * failure leaves the column hidden.
    */
-  getCentralLoginStatus() {
-    this.centralLoginStatusSub$ = this.selectCurrentUserIsAdmin$.pipe(
+  initCentralLogin() {
+    this.centralLoginEnabledSub$ = this.selectCurrentUserIsAdmin$.pipe(
       take(1),
       filter((isAdmin) => !!isAdmin),
       switchMap(() => this.appSettingsService.getLoginPageSettings()),
       filter((settings) => !!settings?.success && !!settings.model?.centralLogin),
-      switchMap(() => this.adminService.getCentralLoginStatus()),
-    ).subscribe((result) => {
+    ).subscribe(() => {
+      this.centralLoginEnabled = true;
+      this.getCentralLoginStatus();
+    });
+  }
+
+  /** The status of the visible page's users only; called again whenever the page reloads. */
+  getCentralLoginStatus() {
+    const ids = (this.userInfoModelList?.entities ?? []).map((user) => user.id);
+    if (!this.centralLoginEnabled || ids.length === 0) {
+      return;
+    }
+    this.centralLoginStatusSub$?.unsubscribe();
+    this.centralLoginStatusSub$ = this.adminService.getCentralLoginStatus(ids).subscribe((result) => {
       if (!result?.success || !result.model) {
         return;
       }
@@ -197,12 +212,8 @@ export class UsersPageComponent implements OnInit, OnDestroy {
         status.tenantUserId,
         {badges: centralLoginBadges(status.methods), twoFactorEnabled: status.twoFactorEnabled, locked: status.locked},
       ]));
-      const actionsIndex = this.tableHeaders.findIndex((header) => header.field === 'actions');
-      this.tableHeaders = [
-        ...this.tableHeaders.slice(0, actionsIndex),
-        {header: this.translateService.stream('Login method'), field: 'centralLogin', sortable: false},
-        ...this.tableHeaders.slice(actionsIndex),
-      ];
+      this.tableHeaders = withLoginColumn(this.tableHeaders,
+        {header: this.translateService.stream('Login method'), field: 'centralLogin', sortable: false});
     });
   }
 
@@ -211,6 +222,7 @@ export class UsersPageComponent implements OnInit, OnDestroy {
       .subscribe((data) => {
         if (data && data.model) {
           this.userInfoModelList = data.model;
+          this.getCentralLoginStatus();
         }
       });
   }

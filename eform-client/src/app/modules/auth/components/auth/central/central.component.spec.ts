@@ -13,7 +13,7 @@ import {logout} from 'src/app/state/auth/auth.actions';
 import {captureDelegatedAssertion, resetDelegatedAssertion} from '../../../delegated-assertion';
 import {CENTRAL_STATE_STORAGE_KEY} from '../../../central-state';
 import {DELEGATED_STATE_STORAGE_KEY} from '../../../delegated-state';
-import {assertionWithState} from '../../../assertion-test-util';
+import {assertionWithState} from '../../../assertion.spec-util';
 
 describe('CentralComponent', () => {
   const token = {accessToken: 'tok', tokenType: 'bearer', role: 'admin'};

@@ -78,10 +78,17 @@ public sealed class CentralMirrorService(
         return new OperationResult(true);
     }
 
-    public async Task<OperationDataResult<List<CentralStatusItem>>> GetStatusAsync(CancellationToken ct)
+    public async Task<OperationDataResult<List<CentralStatusItem>>> GetStatusAsync(int[]? tenantUserIds,
+        CancellationToken ct)
     {
-        var userIds = await dbContext.UserLogins
-            .Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral)
+        var linked = dbContext.UserLogins
+            .Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral);
+        if (tenantUserIds != null)
+        {
+            linked = linked.Where(l => tenantUserIds.Contains(l.UserId));
+        }
+
+        var userIds = await linked
             .Select(l => l.UserId)
             .Distinct()
             .OrderBy(id => id)
@@ -106,7 +113,13 @@ public sealed class CentralMirrorService(
         if (payload.PhoneNumber != null) user.PhoneNumber = payload.PhoneNumber;
         if (payload.FirstName != null) user.FirstName = payload.FirstName;
         if (payload.LastName != null) user.LastName = payload.LastName;
-        if (payload.TwoFactorEnabled != null) user.TwoFactorEnabled = payload.TwoFactorEnabled.Value;
+        if (payload.TwoFactorEnabled != null)
+        {
+            // Both flags: the tenant counts either as "on" (CentralAwareSignInManager.TwoFactorOn),
+            // so clearing only one would push "on" back at the next sync.
+            user.TwoFactorEnabled = payload.TwoFactorEnabled.Value;
+            user.IsGoogleAuthenticatorEnabled = payload.TwoFactorEnabled.Value;
+        }
         if (payload.AuthenticatorSecret != null) user.GoogleAuthenticatorSecretKey = payload.AuthenticatorSecret;
     }
 

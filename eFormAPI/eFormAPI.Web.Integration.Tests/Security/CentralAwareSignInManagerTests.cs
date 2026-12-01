@@ -53,6 +53,7 @@ public class CentralAwareSignInManagerTests : DbTestFixture
     private ICentralIdentityClient _client;
     private IdentityModeOptions _mode;
     private MetricRecorder _metrics;
+    private RecordingLogger<SignInManager<EformUser>> _log;
 
     [SetUp]
     public void BuildHost()
@@ -61,11 +62,13 @@ public class CentralAwareSignInManagerTests : DbTestFixture
         _mode = new IdentityModeOptions();
         var monitor = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
         monitor.CurrentValue.Returns(_ => _mode);
+        _log = new RecordingLogger<SignInManager<EformUser>>();
 
         _host = new IdentityTestHost(DbContext, services =>
         {
             services.AddSingleton(_client);
             services.AddSingleton(monitor);
+            services.AddSingleton<ILogger<SignInManager<EformUser>>>(_log);
         });
         _metrics = new MetricRecorder(CentralLoginMetrics.MeterName);
     }
@@ -174,6 +177,8 @@ public class CentralAwareSignInManagerTests : DbTestFixture
 
         Assert.That(result.Succeeded, Is.False, "in Shadow the local hash decides");
         Assert.That(await ShadowResultAsync(), Is.EqualTo("disagree"));
+        await EventuallyAsync(() => _log.At(LogLevel.Warning).Contains($"Central shadow disagree for user {user.Id}"),
+            "a disagreement is logged at Warning, by user id");
         await _client.Received(1).VerifyAsync(user.Id, accountId, WrongPhrase, user.SecurityStamp,
             Arg.Any<CancellationToken>());
         await _client.DidNotReceiveWithAnyArgs().SyncAsync(default, default);
@@ -190,6 +195,9 @@ public class CentralAwareSignInManagerTests : DbTestFixture
 
         Assert.That(result.Succeeded, Is.True);
         Assert.That(await ShadowResultAsync(), Is.EqualTo("agree"));
+        await EventuallyAsync(() => _log.At(LogLevel.Debug).Contains($"Central shadow agree for user {user.Id}"),
+            "agreement is logged at Debug");
+        Assert.That(_log.At(LogLevel.Warning).Where(m => m.StartsWith("Central shadow")), Is.Empty);
     }
 
     [Test]
@@ -204,6 +212,25 @@ public class CentralAwareSignInManagerTests : DbTestFixture
 
         Assert.That(result.Succeeded, Is.True);
         Assert.That(await ShadowResultAsync(), Is.EqualTo("unreachable"));
+        await EventuallyAsync(() => _log.At(LogLevel.Warning).Contains($"Central shadow unreachable for user {user.Id}"),
+            "an unreachable comparison is logged at Warning");
+    }
+
+    [Test]
+    public async Task Shadow_Stale_IsLoggedAndResynced_NotAcceptedIsLogged()
+    {
+        _mode.Mode = "Shadow";
+        var (user, _) = await CreateLinkedUserAsync();
+        CentralAnswers(CentralVerifyOutcome.Stale);
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.NotAccepted);
+
+        await SignInManager.CheckPasswordSignInAsync(user, RightPhrase, true);
+
+        Assert.That(await ShadowResultAsync(), Is.EqualTo("stale"));
+        await EventuallyAsync(
+            () => _log.At(LogLevel.Warning).Contains($"Central resync not accepted for user {user.Id}: NotAccepted"),
+            "a resync that is not accepted is logged by user id");
+        Assert.That(_log.At(LogLevel.Warning), Does.Contain($"Central shadow stale for user {user.Id}"));
     }
 
     [Test]
@@ -278,6 +305,8 @@ public class CentralAwareSignInManagerTests : DbTestFixture
 
         Assert.That(result.Succeeded, Is.True);
         Assert.That(_metrics.Count("central_login_fallback"), Is.EqualTo(1));
+        Assert.That(_log.At(LogLevel.Warning).Single(m => m.StartsWith("Central login fallback")),
+            Does.StartWith($"Central login fallback for user {user.Id}:"), "the fallback is logged at Warning, by user id");
     }
 
     [Test]
@@ -322,7 +351,7 @@ public class CentralAwareSignInManagerTests : DbTestFixture
         CentralAnswers(CentralVerifyOutcome.Stale);
         var payloads = new ConcurrentQueue<CentralSyncPayload>();
         _client.SyncAsync(Arg.Do<CentralSyncPayload>(payloads.Enqueue), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(CentralSyncOutcome.Accepted);
 
         var right = await SignInManager.CheckPasswordSignInAsync(user, RightPhrase, true);
 
@@ -337,6 +366,22 @@ public class CentralAwareSignInManagerTests : DbTestFixture
 
         var wrong = await SignInManager.CheckPasswordSignInAsync(user, WrongPhrase, true);
         Assert.That(wrong.Succeeded, Is.False);
+    }
+
+    [Test]
+    public async Task Central_Stale_ResyncUnreachable_IsLogged()
+    {
+        _mode.Mode = "Central";
+        var (user, _) = await CreateLinkedUserAsync();
+        CentralAnswers(CentralVerifyOutcome.Stale);
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Unreachable);
+
+        var result = await SignInManager.CheckPasswordSignInAsync(user, RightPhrase, true);
+
+        Assert.That(result.Succeeded, Is.True);
+        await EventuallyAsync(
+            () => _log.At(LogLevel.Warning).Contains($"Central resync not accepted for user {user.Id}: Unreachable"),
+            "a resync that did not land is logged by user id");
     }
 
     [Test]

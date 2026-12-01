@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using eFormAPI.Web.Services.CentralLogin;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using NSubstitute;
 using NUnit.Framework;
 
@@ -30,7 +32,9 @@ public sealed class CentralSignInServiceGateTests
         userManager.FindByLoginAsync(ExternalLoginProviders.MyMicrotingCentral, "account-1")
             .Returns(new EformUser { Id = 1, IsActive = true, EmailConfirmed = true, UserName = "admin@example.org" });
         var authService = Substitute.For<IAuthService>();
-        var service = new CentralSignInService(userManager, authService, Substitute.For<IUserService>(),
+        var appSettings = Substitute.For<IDbOptions<ApplicationSettings>>();
+        appSettings.Value.Returns(new ApplicationSettings());
+        var service = new CentralSignInService(userManager, authService, Substitute.For<IUserService>(), appSettings,
             NullLogger<CentralSignInService>.Instance);
 
         var result = await service.SignInAsync(

@@ -35,10 +35,15 @@ namespace eFormAPI.Web.Hosting.CentralLogin;
 ///
 /// The work runs after the save, awaited (the client's 3 s timeout bounds it), in a fresh DI
 /// scope with its own context: the saving context is never re-entered. A failure is logged by
-/// user id only and never fails the save; the stale check (§13.6), the next save and the
-/// nightly import heal it. After the first unanswered call, the remaining users of that save are
-/// skipped (logged by id) rather than each waiting out the timeout. Nothing happens while <see cref="CentralMirrorScope"/> is active,
-/// so a mirror from central is not echoed back.
+/// user id only and never fails the save. A push that did not land is healed by the next
+/// change to a watched column of that user, by <see cref="CentralReconcileService"/> (every
+/// linked user, at startup and every 6 h), and, for a password the central copy holds an older
+/// stamp for, by the stale answer at the next login (§13.6: the local hash decides and is pushed
+/// again). An account that was not created is retried on the user's next change or by the
+/// nightly import; the import never overwrites a central copy, so it heals no stale one. After
+/// the first unanswered call, the remaining users of that save are skipped (logged by id)
+/// rather than each waiting out the timeout. Nothing happens while
+/// <see cref="CentralMirrorScope"/> is active, so a mirror from central is not echoed back.
 ///
 /// A save inside an explicit transaction is skipped (its "after the save" is not after the
 /// commit, and the fresh scope would wait on its row locks); no host path saves users that way.
@@ -205,7 +210,7 @@ public sealed class CentralUserSyncInterceptor(
         }
     }
 
-    /// <returns>False when a call to my.microting.com failed (unreachable, refused or not accepted).</returns>
+    /// <returns>False when my.microting.com did not answer, or did not create the account.</returns>
     private async Task<bool> PushUserAsync(DbContext savingContext, Captured captured)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -230,13 +235,15 @@ public sealed class CentralUserSyncInterceptor(
                 return true;
             }
 
-            if (await client.SyncAsync(CentralAwareSignInManager.SyncPayload(user, accountId), CancellationToken.None))
+            var outcome = await client.SyncAsync(CentralAwareSignInManager.SyncPayload(user, accountId),
+                CancellationToken.None);
+            if (outcome == CentralSyncOutcome.Accepted)
             {
                 return true;
             }
 
-            logger.LogWarning("Central sync for user {UserId} was not accepted", user.Id);
-            return false;
+            logger.LogWarning("Central sync for user {UserId} was not accepted: {Outcome}", user.Id, outcome);
+            return outcome != CentralSyncOutcome.Unreachable;
         }
 
         if (!IsEligible(user) || await userManager.IsDelegatedPrincipalAsync(user))

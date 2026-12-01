@@ -8,12 +8,14 @@ using eFormAPI.Web.Hosting.CentralLogin;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
+using eFormAPI.Web.Integration.Tests.Identity;
 using eFormAPI.Web.Services.CentralLogin;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
@@ -44,6 +46,7 @@ public class CentralUserSyncTests : DbTestFixture
     private IServiceScope _scope;
     private ICentralIdentityClient _client;
     private IdentityModeOptions _mode;
+    private IOptionsMonitor<IdentityModeOptions> _monitor;
     private readonly List<int> _created = new();
 
     [SetUp]
@@ -51,11 +54,12 @@ public class CentralUserSyncTests : DbTestFixture
     {
         _created.Clear();
         _client = Substitute.For<ICentralIdentityClient>();
-        _client.SyncAsync(default, default).ReturnsForAnyArgs(true);
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Accepted);
         CentralCreates(null); // my.microting.com makes no account unless a test says so
         _mode = new IdentityModeOptions();
         var monitor = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
         monitor.CurrentValue.Returns(_ => _mode);
+        _monitor = monitor;
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string>
@@ -571,6 +575,124 @@ public class CentralUserSyncTests : DbTestFixture
         Assert.That(result.Success, Is.False);
         Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
         Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Mirror_TwoFactor_SetsBothFlags(bool on)
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        user.TwoFactorEnabled = !on;
+        user.IsGoogleAuthenticatorEnabled = !on;
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+        _mode.Mode = "Central";
+        var payload = Mirror(user.Id, accountId);
+        payload.TwoFactorEnabled = on;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        await using var scope = _provider.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<BaseDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == user.Id)
+            .Select(u => new { u.TwoFactorEnabled, u.IsGoogleAuthenticatorEnabled }).SingleAsync();
+        Assert.That(stored.TwoFactorEnabled, Is.EqualTo(on));
+        Assert.That(stored.IsGoogleAuthenticatorEnabled, Is.EqualTo(on),
+            "both flags, or the next sync would push the other one back");
+    }
+
+    [Test]
+    public async Task Status_AsksOnlyForRequestedLinkedUsers()
+    {
+        var (first, _) = await CreateLinkedUserAsync();
+        var (second, _) = await CreateLinkedUserAsync();
+        var unlinked = await CreateUserAsync();
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>());
+
+        var result = await MirrorService.GetStatusAsync(new[] { first.Id, unlinked.Id }, CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _client.Received(1).StatusAsync(Arg.Is<int[]>(ids => ids.SequenceEqual(new[] { first.Id })),
+            Arg.Any<CancellationToken>());
+        Assert.That(second.Id, Is.Not.EqualTo(first.Id));
+    }
+
+    // ---------------- reconcile ----------------
+
+    private CentralReconcileService Reconcile(ILogger<CentralReconcileService> logger = null)
+        => new(_provider.GetRequiredService<IServiceScopeFactory>(), _monitor,
+            logger ?? NullLogger<CentralReconcileService>.Instance);
+
+    [Test]
+    public async Task Reconcile_LocalMode_NoCalls()
+    {
+        await CreateLinkedUserAsync();
+        _mode.Mode = "Local";
+
+        await Reconcile().RunOnceAsync(CancellationToken.None);
+
+        Assert.That(_client.ReceivedCalls(), Is.Empty);
+    }
+
+    [TestCase("Shadow")]
+    [TestCase("Central")]
+    public async Task Reconcile_PushesEveryLinkedUserOnce(string mode)
+    {
+        var linked = new List<(EformUser User, string AccountId)>();
+        for (var i = 0; i < 3; i++)
+        {
+            linked.Add(await CreateLinkedUserAsync());
+        }
+
+        var unlinked = await CreateUserAsync();
+        _mode.Mode = mode;
+
+        await Reconcile().RunOnceAsync(CancellationToken.None);
+
+        var ours = Synced.Where(p => _created.Contains(p.TenantUserId)).ToList();
+        Assert.That(ours.Select(p => p.TenantUserId), Is.EquivalentTo(linked.Select(l => l.User.Id)),
+            "one push per linked user, none for the unlinked one");
+        Assert.That(ours.Select(p => p.TenantUserId), Does.Not.Contain(unlinked.Id));
+        foreach (var (user, accountId) in linked)
+        {
+            var pushed = ours.Single(p => p.TenantUserId == user.Id);
+            Assert.That(pushed.AccountId, Is.EqualTo(accountId));
+            Assert.That(pushed.PasswordHash, Is.EqualTo((await StoredAsync(user.Id)).Hash), "the hash, never a password");
+        }
+    }
+
+    [Test]
+    public async Task Reconcile_Unreachable_StopsTheRun()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            await CreateLinkedUserAsync();
+        }
+
+        _mode.Mode = "Central";
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Unreachable);
+        var log = new RecordingLogger<CentralReconcileService>();
+
+        await Reconcile(log).RunOnceAsync(CancellationToken.None);
+
+        Assert.That(Synced, Has.Count.EqualTo(1), "the first unanswered push ends the run");
+        Assert.That(log.At(LogLevel.Warning).Single(), Does.Contain("linked users skipped"));
+    }
+
+    [Test]
+    public async Task Reconcile_NotAccepted_IsLogged_AndTheRunGoesOn()
+    {
+        var (first, _) = await CreateLinkedUserAsync();
+        var (second, _) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.NotAccepted);
+        var log = new RecordingLogger<CentralReconcileService>();
+
+        await Reconcile(log).RunOnceAsync(CancellationToken.None);
+
+        Assert.That(Synced.Select(p => p.TenantUserId), Does.Contain(first.Id).And.Contain(second.Id));
+        Assert.That(log.At(LogLevel.Warning), Does.Contain($"Central resync not accepted for user {first.Id}: NotAccepted")
+            .And.Contain($"Central resync not accepted for user {second.Id}: NotAccepted"));
     }
 
     private async Task<(string Hash, string Stamp)?> TryStoredAsync(int userId)

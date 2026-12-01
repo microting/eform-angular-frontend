@@ -89,10 +89,14 @@ public class CentralAwareSignInManager(
         RunInBackground("shadow verify", userId, async client =>
         {
             var outcome = await VerifySafelyAsync(client, userId, accountId, password, stamp, Logger);
-            CentralLoginMetrics.Shadow.Add(1, new KeyValuePair<string, object>("result", ShadowResult(outcome, localOk)));
+            var shadow = ShadowResult(outcome, localOk);
+            CentralLoginMetrics.Shadow.Add(1, new KeyValuePair<string, object>("result", shadow));
+            // Anything but agreement is what the Shadow period is there to find (spec §8.11).
+            Logger.Log(shadow == "agree" ? LogLevel.Debug : LogLevel.Warning,
+                "Central shadow {Result} for user {UserId}", shadow, userId);
             if (outcome == CentralVerifyOutcome.Stale)
             {
-                await client.SyncAsync(payload, CancellationToken.None);
+                await ResyncAsync(client, payload, Logger);
             }
         });
         return result;
@@ -153,7 +157,9 @@ public class CentralAwareSignInManager(
 
             case CentralVerifyOutcome.Unreachable:
                 CentralLoginMetrics.Fallback.Add(1);
-                Logger.LogWarning("Central login unreachable for user {UserId}; using the local password", user.Id);
+                Logger.LogWarning(
+                    "Central login fallback for user {UserId}: my.microting.com unreachable, the local password decides",
+                    user.Id);
                 return await base.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
 
             default:
@@ -171,8 +177,18 @@ public class CentralAwareSignInManager(
         var result = await base.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
         // After the check: a successful check may rehash, rewriting hash and stamp.
         var payload = SyncPayload(user, accountId);
-        RunInBackground("stale resync", user.Id, client => client.SyncAsync(payload, CancellationToken.None));
+        RunInBackground("stale resync", user.Id, client => ResyncAsync(client, payload, Logger));
         return result;
+    }
+
+    /// <summary>Pushes the tenant's newer copy; a push that is not accepted is logged by user id.</summary>
+    private static async Task ResyncAsync(ICentralIdentityClient client, CentralSyncPayload payload, ILogger logger)
+    {
+        var outcome = await client.SyncAsync(payload, CancellationToken.None);
+        if (outcome != CentralSyncOutcome.Accepted)
+        {
+            logger.LogWarning("Central resync not accepted for user {UserId}: {Outcome}", payload.TenantUserId, outcome);
+        }
     }
 
     /// <summary>The client promises not to throw; this makes the promise hold for the login path regardless.</summary>

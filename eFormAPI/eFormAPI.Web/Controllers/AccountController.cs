@@ -29,6 +29,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.Auth;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
@@ -41,12 +42,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eForm.Dto;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
 
 namespace eFormAPI.Web.Controllers;
@@ -59,7 +62,9 @@ public class AccountController(
     UserManager<EformUser> userManager,
     ILocalizationService localizationService,
     IOptionsMonitor<IdentityModeOptions> identityMode,
-    ICentralIdentityClient centralClient) : Controller
+    ICentralIdentityClient centralClient,
+    IDbOptions<EmailSettings> emailSettings,
+    ILogger<AccountController> logger) : Controller
 {
     // GET api/account/user-info
     [HttpGet]
@@ -230,11 +235,22 @@ public class AccountController(
         // Central mode (spec 8.7): a user with a my.microting.com account resets the password
         // on my.microting.com, where it is checked. Everyone else, and every other mode, keeps
         // the tenant's own mail. The portal always answers 200, so nothing here says which.
-        if (identityMode.CurrentValue.ParsedMode == IdentityMode.Central
-            && await HasCentralAccountAsync(model.Email))
+        if (identityMode.CurrentValue.ParsedMode == IdentityMode.Central)
         {
-            await centralClient.ForgotAsync(model.Email, ct);
-            return new OperationResult(true);
+            if (await HasCentralAccountAsync(model.Email))
+            {
+                await centralClient.ForgotAsync(model.Email, ct);
+                return new OperationResult(true);
+            }
+
+            // Central mode shows the forgot-password link even without the tenant's SendGrid (the
+            // portal mails linked users). For anyone else there is no mail to send: the same
+            // answer as a sent mail, so the page says nothing about who is linked.
+            if (string.IsNullOrEmpty(emailSettings.Value.SendGridKey))
+            {
+                logger.LogInformation("Forgot password in Central mode: no reset mail sent, the tenant has no mail service");
+                return new OperationResult(true);
+            }
         }
 
         return await accountService.ForgotPassword(model);

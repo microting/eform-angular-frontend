@@ -16,6 +16,9 @@ public interface ICentralMirrorService
     /// </summary>
     Task<OperationResult> ApplyMirrorAsync(CentralMirrorPayload payload);
 
-    /// <summary>my.microting.com's /status for every user with a central link.</summary>
-    Task<OperationDataResult<List<CentralStatusItem>>> GetStatusAsync(CancellationToken ct);
+    /// <summary>
+    /// my.microting.com's /status for the users with a central link among
+    /// <paramref name="tenantUserIds"/>, or for every linked user when it is null.
+    /// </summary>
+    Task<OperationDataResult<List<CentralStatusItem>>> GetStatusAsync(int[]? tenantUserIds, CancellationToken ct);
 }

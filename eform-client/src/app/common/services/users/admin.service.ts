@@ -82,8 +82,12 @@ export class AdminService {
     return this.apiBaseService.get('/api/admin/reset-password/' + id);
   }
 
-  /** Admin only. Fails (success false) when my.microting.com cannot be reached; the caller then hides the column. */
-  getCentralLoginStatus(): Observable<OperationDataResult<CentralLoginStatusModel[]>> {
-    return this.apiBaseService.getNoToast<CentralLoginStatusModel[]>(AdminMethods.CentralLoginStatus);
+  /**
+   * Admin only, for the given users (the visible page); unlinked ids are left out of the answer.
+   * Fails (success false) when my.microting.com cannot be reached; the caller then hides the column.
+   */
+  getCentralLoginStatus(tenantUserIds: number[]): Observable<OperationDataResult<CentralLoginStatusModel[]>> {
+    return this.apiBaseService.getNoToast<CentralLoginStatusModel[]>(AdminMethods.CentralLoginStatus,
+      {tenantUserIds: tenantUserIds.join(',')});
   }
 }

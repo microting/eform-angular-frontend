@@ -36,9 +36,10 @@ namespace eFormAPI.Web.Integration.Tests.Security;
 /// disappeared permanently, every login here must keep working, with the same passwords —
 /// in Local mode because only the local hash is ever asked, and in Central mode because
 /// an unreachable my.microting.com falls back to the local hash. The amendment: the login
-/// path MAY consult the "my.microting.com/central" link, but only through the
-/// central-login hook (Hosting/Security/CentralAwareSignInManager.cs), which is on the
-/// allowlist below. Everything else stands: AuthService, UserService and ClaimsTransformer
+/// path MAY consult the "my.microting.com/central" link, but only in the two central-login
+/// readers on the allowlist below: the password-check hook
+/// (Hosting/Security/CentralAwareSignInManager.cs) and the central web sign-in
+/// (Services/CentralLogin/CentralSignInService.cs). Everything else stands: AuthService, UserService and ClaimsTransformer
 /// stay byte-identical and never name a link, a link never lets anyone in on its own, and
 /// a missing link never keeps anyone out (an unlinked user is checked locally).
 ///
@@ -521,19 +522,20 @@ public class NoRuntimeBindingSourceTests
         { "FindByLoginAsync", "GetLoginsAsync", "AddLoginAsync", "RemoveLoginAsync" };
 
     // Check 4: the external-login API is CALLED only from the allowlisted files. Any later change
-    // to the login path to "look up the link" outside the central-login hook is a violation by
-    // construction.
+    // to the login path to "look up the link" outside the two central-login readers is a
+    // violation by construction.
     //
-    // CentralAwareSignInManager is the one login-path entry, added by the owner-approved
-    // amendment of requirement 1 (central-login spec §13.3): it reads the
-    // "my.microting.com/central" link to decide whether my.microting.com or the local hash
-    // checks the password, and falls back to the local hash when my.microting.com cannot
-    // be reached.
+    // CentralAwareSignInManager and CentralSignInService are the two login-path readers of the
+    // link, added by the owner-approved amendment of requirement 1 (central-login spec §13.3).
+    // CentralAwareSignInManager reads the "my.microting.com/central" link to decide whether
+    // my.microting.com or the local hash checks the password, and falls back to the local hash
+    // when my.microting.com cannot be reached. CentralSignInService is described further down.
     //
-    // UserManagerLockoutExtensions is not a looser rule: it is never on the login path: it reads a link (GetLoginsAsync in IsDelegatedPrincipalAsync)
-    // only to REFUSE a password or preference write for a delegated principal, or to
-    // withhold UI (MenuService filters menu items on a read path), so it can never grant
-    // authentication or anything else to anyone. It sits at the shared
+    // UserManagerLockoutExtensions does not loosen the rule, because it is never on the login
+    // path. It reads a link (GetLoginsAsync in IsDelegatedPrincipalAsync) only to REFUSE a
+    // password or preference write for a delegated principal, or to withhold UI (MenuService
+    // filters menu items on a read path), so it can never grant authentication or anything
+    // else to anyone. It sits at the shared
     // ReplacePasswordAsync chokepoint on purpose; moving the check into each caller would put
     // the link API into AdminService and scatter a security check across call sites.
     //
@@ -586,9 +588,9 @@ public class NoRuntimeBindingSourceTests
         var callers = new List<string>();
         foreach (var file in WebSources())
         {
-            // Comments are stripped first: both allowed files, and AccountController, name
-            // these APIs in prose precisely to explain how the target is resolved, and
-            // documenting the rule must not read as breaking it. Code is what binds.
+            // Comments are stripped first: allowed files name these APIs in prose precisely to
+            // explain how the target is resolved, and documenting the rule must not read as
+            // breaking it. Code is what binds.
             var code = WithoutComments(File.ReadAllText(file));
             if (LinkApis.Any(api => code.Contains(api, StringComparison.Ordinal)))
             {
@@ -603,7 +605,8 @@ public class NoRuntimeBindingSourceTests
         Assert.That(offenders, Is.Empty,
             "the link API belongs to the external-link service, the link-targeted "
             + "set-password service, the password-write refusal guard, the delegated "
-            + "sign-in path and the central-login hook, and nowhere else");
+            + "sign-in path, the central-login readers and sync paths, and the forgot-password "
+            + "routing, and nowhere else");
 
         // Both directions: a check that can only ever report "no offenders" would also pass
         // if the feature were renamed out from under it.

@@ -14,6 +14,18 @@ public enum CentralVerifyOutcome
     Unreachable,
 }
 
+/// <summary>
+/// POST /sync. Accepted: <c>{ ok:true }</c>. NotAccepted: my.microting.com answered, but not
+/// with ok (a 4xx, or ok false). Unreachable: no answer (no configuration, connect error,
+/// timeout, 5xx), as for verify.
+/// </summary>
+public enum CentralSyncOutcome
+{
+    Accepted,
+    NotAccepted,
+    Unreachable,
+}
+
 public sealed class CentralVerifyRequest
 {
     public int TenantUserId { get; set; }
