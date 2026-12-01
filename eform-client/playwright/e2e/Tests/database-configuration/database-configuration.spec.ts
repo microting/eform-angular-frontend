@@ -7,7 +7,7 @@ test.describe('Database', () => {
   test.describe.configure({ retries: 0 });
 
   test('should be configured successfully', async ({ page }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(330_000);
     const databasePage = new DatabasePage(page);
     const loginPage = new LoginPage(page);
     await databasePage.open('/');
@@ -26,10 +26,19 @@ test.describe('Database', () => {
     expect(await databasePage.languageDropdown().isVisible()).toBeTruthy();
     await databasePage.configure(DatabaseConfigurationConstants.languageOptions.danish);
     await page.waitForTimeout(1000);
+    // The POST returns once the databases are migrated and the admin is seeded.
+    const saveResponse = page.waitForResponse(
+      (r) => r.url().includes('/api/settings/connection-string') && r.request().method() === 'POST',
+      { timeout: 180_000 },
+    );
     await databasePage.save();
-    await page.waitForTimeout(120000);
-    await page.goto('http://localhost:4200');
-    await page.locator('#loginBtn').waitFor({ state: 'visible', timeout: 90000 });
+    const saveBody = await (await saveResponse).json();
+    expect(saveBody.success).toBe(true);
+    // The server then restarts itself, so poll until the login page is served.
+    await expect(async () => {
+      await page.goto('http://localhost:4200');
+      await loginPage.loginBtn().waitFor({ state: 'visible', timeout: 10_000 });
+    }).toPass({ timeout: 120_000, intervals: [2_000] });
     expect(await loginPage.loginBtn().isVisible()).toBeTruthy();
   });
 });
