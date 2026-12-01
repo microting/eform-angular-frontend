@@ -230,7 +230,8 @@ public class Startup(IConfiguration configuration)
         // Identity services
         services.AddIdentity<EformUser, EformRole>()
             .AddEntityFrameworkStores<BaseDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddSignInManager<CentralAwareSignInManager>();
         // Authentication
         services.AddEFormAuth(Configuration, GetPluginsPermissions());
         // Login brute-force brake (failed password checks per client: REST login, google-auth-key, gRPC login)

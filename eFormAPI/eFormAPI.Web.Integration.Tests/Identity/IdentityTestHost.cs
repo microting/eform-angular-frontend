@@ -57,7 +57,17 @@ public sealed class IdentityTestHost : IAsyncDisposable
     public BaseDbContext DbContext { get; }
     public ILogger Logger { get; }
 
-    public IdentityTestHost(BaseDbContext dbContext)
+    /// <summary>The host's scoped provider, for services a test registered itself.</summary>
+    public IServiceProvider Services => _scope.ServiceProvider;
+
+    public IdentityTestHost(BaseDbContext dbContext) : this(dbContext, _ => { })
+    {
+    }
+
+    /// <param name="dbContext">The test database.</param>
+    /// <param name="configureServices">Extra registrations after the production ones, e.g.
+    /// the central-login collaborators the sign-in manager needs.</param>
+    public IdentityTestHost(BaseDbContext dbContext, Action<IServiceCollection> configureServices)
     {
         DbContext = dbContext;
 
@@ -78,10 +88,12 @@ public sealed class IdentityTestHost : IAsyncDisposable
         services.AddHttpContextAccessor();
         services.AddIdentity<EformUser, EformRole>()
             .AddEntityFrameworkStores<BaseDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddSignInManager<CentralAwareSignInManager>();
         services.AddEFormAuth(configuration, new List<PluginPermissionModel>());
         // Keys in memory only: the reset tokens must not leave key files on the runner.
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        configureServices(services);
 
         _provider = services.BuildServiceProvider();
         _scope = _provider.CreateScope();
