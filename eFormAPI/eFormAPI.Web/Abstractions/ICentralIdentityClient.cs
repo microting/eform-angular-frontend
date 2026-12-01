@@ -15,6 +15,9 @@ public interface ICentralIdentityClient
 
     Task<bool> SyncAsync(CentralSyncPayload payload, CancellationToken ct);
 
+    /// <summary>POST /accounts. The account id, or null on any failure (409 duplicate_email and 422 included).</summary>
+    Task<string?> CreateAccountAsync(CentralCreateAccountPayload payload, CancellationToken ct);
+
     Task ForgotAsync(string identifier, CancellationToken ct);
 
     Task<IReadOnlyList<CentralStatusItem>?> StatusAsync(int[] tenantUserIds, CancellationToken ct);

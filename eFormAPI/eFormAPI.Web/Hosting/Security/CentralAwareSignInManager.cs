@@ -209,8 +209,12 @@ public class CentralAwareSignInManager(
             }
         });
 
-    /// <summary>Captured on the request thread: the tracked entity belongs to the request scope.</summary>
-    private static CentralSyncPayload SyncPayload(EformUser user, string accountId) => new()
+    /// <summary>
+    /// The /sync body for <paramref name="user"/>'s current values (the hash, never a
+    /// plaintext password); also used by CentralUserSyncInterceptor. Captured on the
+    /// request thread: the tracked entity belongs to the request scope.
+    /// </summary>
+    internal static CentralSyncPayload SyncPayload(EformUser user, string accountId) => new()
     {
         TenantUserId = user.Id,
         AccountId = accountId,
@@ -221,9 +225,12 @@ public class CentralAwareSignInManager(
         PhoneNumber = user.PhoneNumber,
         FirstName = user.FirstName,
         LastName = user.LastName,
-        TwoFactorEnabled = user.TwoFactorEnabled,
+        TwoFactorEnabled = TwoFactorOn(user),
         AuthenticatorSecret = user.GoogleAuthenticatorSecretKey,
     };
+
+    /// <summary>Identity's flag or the app's own authenticator flag: either means a second factor is on.</summary>
+    internal static bool TwoFactorOn(EformUser user) => user.TwoFactorEnabled || user.IsGoogleAuthenticatorEnabled;
 }
 
 /// <summary>Central-login counters (spec §8.3, §8.5). No host-wide metrics mechanism exists, so plain System.Diagnostics.Metrics.</summary>

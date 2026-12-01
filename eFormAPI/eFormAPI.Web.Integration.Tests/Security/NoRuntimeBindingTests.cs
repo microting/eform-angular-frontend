@@ -545,6 +545,14 @@ public class NoRuntimeBindingSourceTests
     // namespace ("my.microting.com/delegated"), so nothing it writes is visible to the
     // password paths, which resolve their targets under the P1 constant.
     //
+    // CentralUserSyncInterceptor and CentralMirrorService are the central-login SYNC paths
+    // (spec §13.5, §13.6, §13.12), never the login path. The interceptor reads the
+    // "my.microting.com/central" link to push a linked user's changes to my.microting.com, and
+    // creates that link (AddLoginAsync, no stamp change) for a new user once my.microting.com
+    // has made the account. The mirror service reads it to accept a change from
+    // my.microting.com only for the user whose link key matches; it refuses delegated
+    // principals and user Id 1. Neither can authenticate anyone.
+    //
     // The login-path guarantee is carried by the CI fence (AuthService, UserService and
     // ClaimsTransformer byte-pinned and grep-clean) and by the login-path test below.
     [Test]
@@ -556,7 +564,9 @@ public class NoRuntimeBindingSourceTests
             Path.Combine("Services", "ExternalUserLinkService.cs"),
             Path.Combine("Hosting", "Security", "UserManagerLockoutExtensions.cs"),
             Path.Combine("Services", "DelegatedSignInService.cs"),
-            Path.Combine("Hosting", "Security", "CentralAwareSignInManager.cs")
+            Path.Combine("Hosting", "Security", "CentralAwareSignInManager.cs"),
+            Path.Combine("Hosting", "CentralLogin", "CentralUserSyncInterceptor.cs"),
+            Path.Combine("Services", "CentralLogin", "CentralMirrorService.cs")
         };
 
         var callers = new List<string>();

@@ -1,0 +1,584 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.CentralLogin;
+using eFormAPI.Web.Hosting.Security;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
+using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
+using eFormAPI.Web.Services.CentralLogin;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microting.EformAngularFrontendBase.Infrastructure.Data;
+using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
+using NSubstitute;
+using NUnit.Framework;
+
+namespace eFormAPI.Web.Integration.Tests.Services;
+
+/// <summary>
+/// Tenant → central sync (spec §13.5, §13.12) and central → tenant mirrors, over the REAL
+/// Identity store with the production wiring: a pooled BaseDbContext whose options carry the
+/// singleton <see cref="CentralUserSyncInterceptor"/>, so every UserManager write path is
+/// observed exactly as in the host, and the interceptor's fresh scopes get their own context.
+/// Only my.microting.com (<see cref="ICentralIdentityClient"/>) is substituted.
+///
+/// Fixture hygiene as in IdentityTestHost: GUID-unique addresses, teardown deletes the users
+/// this fixture created (UserLogins cascade).
+/// </summary>
+[TestFixture]
+public class CentralUserSyncTests : DbTestFixture
+{
+    private const string FirstPhrase = "Correct-horse-1";
+    private const string SecondPhrase = "Other-horse-2";
+
+    private ServiceProvider _provider;
+    private IServiceScope _scope;
+    private ICentralIdentityClient _client;
+    private IdentityModeOptions _mode;
+    private readonly List<int> _created = new();
+
+    [SetUp]
+    public void BuildHost()
+    {
+        _created.Clear();
+        _client = Substitute.For<ICentralIdentityClient>();
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(true);
+        CentralCreates(null); // my.microting.com makes no account unless a test says so
+        _mode = new IdentityModeOptions();
+        var monitor = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
+        monitor.CurrentValue.Returns(_ => _mode);
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string>
+            {
+                ["EformTokenOptions:Issuer"] = "central-sync-tests",
+                ["EformTokenOptions:SigningKey"] = "central-sync-tests-signing-key-long-enough-for-hmac-sha256"
+            })
+            .Build();
+        var serverVersion = new MariaDbServerVersion(ServerVersion.AutoDetect(ConnectionString));
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpContextAccessor();
+        services.AddSingleton(monitor);
+        services.AddSingleton(_client);
+        // The production registration shape (Startup): pooled, interceptor from the root provider.
+        services.AddSingleton<CentralUserSyncInterceptor>();
+        services.AddDbContextPool<BaseDbContext>((sp, o) => o
+            .UseMySql(ConnectionString, serverVersion, b => b.EnableRetryOnFailure())
+            .WithCentralSync(sp));
+        services.AddIdentity<EformUser, EformRole>()
+            .AddEntityFrameworkStores<BaseDbContext>()
+            .AddDefaultTokenProviders();
+        services.AddEFormAuth(configuration, new List<PluginPermissionModel>());
+        services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        services.AddScoped<ICentralMirrorService, CentralMirrorService>();
+
+        _provider = services.BuildServiceProvider();
+        _scope = _provider.CreateScope();
+    }
+
+    [TearDown]
+    public async Task DisposeHost()
+    {
+        _scope.Dispose();
+        await using (var scope = _provider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+            await db.Users.Where(u => _created.Contains(u.Id)).ExecuteDeleteAsync();
+        }
+
+        await _provider.DisposeAsync();
+    }
+
+    private UserManager<EformUser> UserManager => _scope.ServiceProvider.GetRequiredService<UserManager<EformUser>>();
+
+    private ICentralMirrorService MirrorService => _scope.ServiceProvider.GetRequiredService<ICentralMirrorService>();
+
+    private static EformUser NewUser(string email) => new()
+    {
+        UserName = email,
+        Email = email,
+        FirstName = "Jane",
+        LastName = "Doe",
+        Locale = "en",
+        TimeZone = "Europe/Copenhagen",
+        Formats = "de-DE",
+        EmailConfirmed = true
+    };
+
+    private static string UniqueEmail() => $"jane.doe+{Guid.NewGuid():N}@example.org";
+
+    private async Task<EformUser> CreateUserAsync(string phrase = FirstPhrase, string email = null)
+    {
+        var user = NewUser(email ?? UniqueEmail());
+        var created = phrase == null
+            ? await UserManager.CreateAsync(user)
+            : await UserManager.CreateAsync(user, phrase);
+        Assert.That(created.Succeeded, Is.True, string.Join(" ", created.Errors.Select(e => e.Description)));
+        _created.Add(user.Id);
+        return user;
+    }
+
+    /// <summary>Writes a UserLogins row in its own scope (the fixture side, not the code under test).</summary>
+    private async Task AddLinkAsync(int userId, string provider, string key)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        db.Set<IdentityUserLogin<int>>().Add(new IdentityUserLogin<int>
+        {
+            LoginProvider = provider, ProviderKey = key, ProviderDisplayName = provider, UserId = userId
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<(EformUser User, string AccountId)> CreateLinkedUserAsync()
+    {
+        _mode.Mode = "Local"; // no create-on-insert while the fixture builds the user
+        var user = await CreateUserAsync();
+        var accountId = $"central-{Guid.NewGuid():N}";
+        await AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, accountId);
+        return (user, accountId);
+    }
+
+    private async Task<(string Hash, string Stamp)> StoredAsync(int userId)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        var row = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => new { u.PasswordHash, u.SecurityStamp }).SingleAsync();
+        return (row.PasswordHash, row.SecurityStamp);
+    }
+
+    private async Task<List<IdentityUserLogin<int>>> StoredLinksAsync(int userId)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        return await db.Set<IdentityUserLogin<int>>().AsNoTracking().Where(l => l.UserId == userId).ToListAsync();
+    }
+
+    private void CentralCreates(string accountId)
+        => _client.CreateAccountAsync(default, default).ReturnsForAnyArgs(accountId);
+
+    /// <summary>Payloads the client received, in call order.</summary>
+    private List<T> Received<T>(string method)
+        => _client.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == method)
+            .Select(c => (T)c.GetArguments()[0])
+            .ToList();
+
+    private List<CentralSyncPayload> Synced => Received<CentralSyncPayload>(nameof(ICentralIdentityClient.SyncAsync));
+
+    private List<CentralCreateAccountPayload> CreateRequests
+        => Received<CentralCreateAccountPayload>(nameof(ICentralIdentityClient.CreateAccountAsync));
+
+    // ---------------- tenant → central sync ----------------
+
+    [Test]
+    public async Task PasswordChangeOnTenant_PushesNewHash()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var (oldHash, _) = await StoredAsync(user.Id);
+
+        var result = await UserManager.ReplacePasswordAsync(user, SecondPhrase, NullLogger.Instance);
+        Assert.That(result.Succeeded, Is.True);
+
+        var (newHash, newStamp) = await StoredAsync(user.Id);
+        Assert.That(Synced, Is.Not.Empty, "a password change of a linked user is pushed");
+        var last = Synced.Last();
+        Assert.That(last.TenantUserId, Is.EqualTo(user.Id));
+        Assert.That(last.AccountId, Is.EqualTo(accountId));
+        Assert.That(last.PasswordHash, Is.Not.EqualTo(oldHash).And.EqualTo(newHash));
+        Assert.That(last.SecurityStamp, Is.EqualTo(newStamp));
+        Assert.That(Synced.Select(p => p.PasswordHash), Has.None.EqualTo(SecondPhrase),
+            "the hash is pushed, never the plaintext");
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+    }
+
+    [Test]
+    public async Task WorkerEmailChange_PushesEmail()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Shadow";
+        var newEmail = UniqueEmail();
+
+        // BackendConfiguration's shape: plain UpdateAsync, no SetEmailAsync, stamp not rotated.
+        user.Email = newEmail;
+        user.UserName = newEmail;
+        var result = await UserManager.UpdateAsync(user);
+        Assert.That(result.Succeeded, Is.True);
+
+        Assert.That(Synced, Has.Count.EqualTo(1));
+        var pushed = Synced.Single();
+        Assert.That(pushed.AccountId, Is.EqualTo(accountId));
+        Assert.That(pushed.Email, Is.EqualTo(newEmail));
+        Assert.That(pushed.UserName, Is.EqualTo(newEmail));
+    }
+
+    [Test]
+    public async Task UnwatchedChange_NoPush()
+    {
+        var (user, _) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+
+        // A login-counter write: UpdateAsync marks every column modified, but none of the
+        // watched values changed.
+        await UserManager.AccessFailedAsync(user);
+        await UserManager.ResetAccessFailedCountAsync(user);
+
+        Assert.That(Synced, Is.Empty);
+    }
+
+    [Test]
+    public async Task LocalMode_NoPush()
+    {
+        var (user, _) = await CreateLinkedUserAsync();
+        _mode.Mode = "Local";
+
+        user.Email = UniqueEmail();
+        await UserManager.UpdateAsync(user);
+        await UserManager.ReplacePasswordAsync(user, SecondPhrase, NullLogger.Instance);
+
+        await _client.DidNotReceiveWithAnyArgs().SyncAsync(default, default);
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+    }
+
+    [Test]
+    public async Task UnlinkedUser_NoPush()
+    {
+        _mode.Mode = "Central";
+        var user = await CreateUserAsync(); // central refuses the account (client returns null)
+
+        user.Email = UniqueEmail();
+        await UserManager.UpdateAsync(user);
+        await UserManager.ReplacePasswordAsync(user, SecondPhrase, NullLogger.Instance);
+
+        await _client.DidNotReceiveWithAnyArgs().SyncAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    // ---------------- new users get a central account at once (§13.12) ----------------
+
+    [Test]
+    public async Task NewWorker_InCentralMode_GetsAccountAndLinkImmediately()
+    {
+        _mode.Mode = "Central";
+        var accountId = $"central-{Guid.NewGuid():N}";
+        CentralCreates(accountId);
+        var email = UniqueEmail();
+
+        // BackendConfiguration's CreateDeviceUser: the worker's email is set, no password.
+        var user = await CreateUserAsync(phrase: null, email: email);
+        var stampAfterCreate = user.SecurityStamp;
+
+        var links = await StoredLinksAsync(user.Id);
+        Assert.That(links.Select(l => (l.LoginProvider, l.ProviderKey)),
+            Is.EqualTo(new[] { (ExternalLoginProviders.MyMicrotingCentral, accountId) }));
+        var (hash, stamp) = await StoredAsync(user.Id);
+        Assert.That(stamp, Is.EqualTo(stampAfterCreate), "adding the link does not rotate the stamp");
+
+        var request = CreateRequests.Single();
+        Assert.That(request.TenantUserId, Is.EqualTo(user.Id));
+        Assert.That(request.Email, Is.EqualTo(email));
+        Assert.That(request.UserName, Is.EqualTo(email));
+        Assert.That(request.PasswordHash, Is.Null.And.EqualTo(hash));
+        Assert.That(request.SecurityStamp, Is.EqualTo(stamp));
+        Assert.That(request.EmailConfirmed, Is.True);
+
+        // The link's own save is intercepted too: it must not echo a sync or a second create.
+        Assert.That(Synced, Is.Empty);
+
+        // BackendConfiguration carries on with the same tracked user (AddToRoleAsync): the
+        // post-commit link write must not leave it with a stale concurrency stamp.
+        await using (var roleScope = _provider.CreateAsyncScope())
+        {
+            var roles = roleScope.ServiceProvider.GetRequiredService<RoleManager<EformRole>>();
+            if (!await roles.RoleExistsAsync(EformRole.User))
+            {
+                await roles.CreateAsync(new EformRole { Name = EformRole.User });
+            }
+        }
+
+        var role = await UserManager.AddToRoleAsync(user, EformRole.User);
+        Assert.That(role.Succeeded, Is.True, string.Join(" ", role.Errors.Select(e => e.Code)));
+        Assert.That(CreateRequests, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task NewWorker_InCentralMode_AccountRefused_RetriedOnNextChange()
+    {
+        _mode.Mode = "Central";
+        var user = await CreateUserAsync(phrase: null); // client returns null: no account
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+
+        var accountId = $"central-{Guid.NewGuid():N}";
+        CentralCreates(accountId);
+        user.PhoneNumber = "+4512345678";
+        await UserManager.UpdateAsync(user);
+
+        Assert.That((await StoredLinksAsync(user.Id)).Select(l => l.ProviderKey), Is.EqualTo(new[] { accountId }));
+    }
+
+    [Test]
+    public async Task NewWorker_InLocalMode_NoAccount()
+    {
+        _mode.Mode = "Local";
+        CentralCreates("central-never");
+
+        var user = await CreateUserAsync(phrase: null);
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    [TestCase("@microting.invalid")]
+    [TestCase("@invalid.invalid")]
+    [TestCase("@delegated.invalid")]
+    public async Task PlaceholderWorker_NoAccount(string domain)
+    {
+        _mode.Mode = "Central";
+        CentralCreates("central-never");
+
+        var user = await CreateUserAsync(phrase: null, email: $"worker-{Guid.NewGuid():N}{domain}");
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task ServiceAccount_NoAccount()
+    {
+        var email = UniqueEmail();
+        _mode.Mode = "Shadow";
+        _mode.ServiceAccountUserName = email.ToUpperInvariant();
+        CentralCreates("central-never");
+
+        var user = await CreateUserAsync(email: email);
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task StaffEmail_NoAccount()
+    {
+        _mode.Mode = "Central";
+        CentralCreates("central-never");
+
+        var user = await CreateUserAsync(phrase: null, email: $"staff-{Guid.NewGuid():N}@Microting.DK");
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task UserId1_NoAccount()
+    {
+        _mode.Mode = "Central";
+        CentralCreates("central-never");
+
+        // Id 1 may already exist in the shared test schema; create it only when it does not.
+        var first = await UserManager.FindByIdAsync("1");
+        if (first == null)
+        {
+            first = NewUser(UniqueEmail());
+            first.Id = 1;
+            Assert.That((await UserManager.CreateAsync(first)).Succeeded, Is.True);
+            _created.Add(1);
+        }
+        else
+        {
+            var original = first.FirstName;
+            first.FirstName = original + "x";
+            await UserManager.UpdateAsync(first);
+            first.FirstName = original;
+            await UserManager.UpdateAsync(first);
+        }
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That((await StoredLinksAsync(1)).Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral),
+            Is.Empty);
+    }
+
+    [Test]
+    public async Task ResignedWorker_InCentralMode_NoAccount()
+    {
+        _mode.Mode = "Central";
+        CentralCreates("central-never");
+
+        var user = NewUser(UniqueEmail());
+        user.IsActive = false;
+        Assert.That((await UserManager.CreateAsync(user)).Succeeded, Is.True);
+        _created.Add(user.Id);
+        user.FirstName = "Janine";
+        await UserManager.UpdateAsync(user);
+
+        await _client.DidNotReceiveWithAnyArgs().CreateAccountAsync(default, default);
+        Assert.That(await StoredLinksAsync(user.Id), Is.Empty);
+    }
+
+    [Test]
+    public async Task ReactivatedWorker_GetsAccount()
+    {
+        _mode.Mode = "Central";
+        var user = NewUser(UniqueEmail());
+        user.IsActive = false;
+        Assert.That((await UserManager.CreateAsync(user)).Succeeded, Is.True);
+        _created.Add(user.Id);
+
+        var accountId = $"central-{Guid.NewGuid():N}";
+        CentralCreates(accountId);
+        user.IsActive = true; // BackendConfiguration's UpdateDeviceUser: IsActive = !Resigned, plain UpdateAsync
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+
+        Assert.That((await StoredLinksAsync(user.Id)).Select(l => l.ProviderKey), Is.EqualTo(new[] { accountId }));
+    }
+
+    [Test]
+    public async Task IsActiveChange_OfLinkedUser_NoPush()
+    {
+        var (user, _) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+
+        user.IsActive = false;
+        await UserManager.UpdateAsync(user);
+
+        Assert.That(Synced, Is.Empty, "IsActive is watched for account creation only");
+    }
+
+    [Test]
+    public async Task AuthenticatorFlagChange_PushesTwoFactorOn()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+
+        user.IsGoogleAuthenticatorEnabled = true;
+        await UserManager.UpdateAsync(user);
+
+        var pushed = Synced.Single();
+        Assert.That(pushed.AccountId, Is.EqualTo(accountId));
+        Assert.That(pushed.TwoFactorEnabled, Is.True);
+    }
+
+    [Test]
+    public async Task UnansweredCall_SkipsTheRestOfTheSave()
+    {
+        _mode.Mode = "Central"; // client returns null: my.microting.com does not answer
+        var db = _scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        var users = Enumerable.Range(0, 3).Select(_ => NewUser(UniqueEmail())).ToList();
+        foreach (var u in users)
+        {
+            u.NormalizedEmail = u.Email.ToUpperInvariant();
+            u.NormalizedUserName = u.UserName.ToUpperInvariant();
+            u.SecurityStamp = Guid.NewGuid().ToString("N");
+            db.Users.Add(u);
+        }
+
+        await db.SaveChangesAsync();
+        _created.AddRange(users.Select(u => u.Id));
+
+        Assert.That(CreateRequests, Has.Count.EqualTo(1), "one unanswered call, the other users are skipped");
+    }
+
+    // ---------------- central → tenant mirror ----------------
+
+    private static CentralMirrorPayload Mirror(int userId, string accountId) => new()
+    {
+        TenantUserId = userId,
+        AccountId = accountId,
+        PasswordHash = "AQAAAAIAAYagAAAAEMirroredHashValueForTestsOnly==",
+        SecurityStamp = Guid.NewGuid().ToString("N").ToUpperInvariant()
+    };
+
+    [Test]
+    public async Task Mirror_SetsHashAndStamp_AndDoesNotEcho()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var payload = Mirror(user.Id, accountId);
+        payload.FirstName = "Janet";
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var (hash, stamp) = await StoredAsync(user.Id);
+        Assert.That(hash, Is.EqualTo(payload.PasswordHash), "stored as given, not rehashed");
+        Assert.That(stamp, Is.EqualTo(payload.SecurityStamp));
+        Assert.That(Synced, Is.Empty, "a mirror from central is not pushed back to central");
+    }
+
+    [Test]
+    public async Task Mirror_UserId1_Refused()
+    {
+        _mode.Mode = "Central";
+        var before = await TryStoredAsync(1);
+
+        var result = await MirrorService.ApplyMirrorAsync(Mirror(1, "central-any"));
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await TryStoredAsync(1), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Mirror_DelegatedPrincipal_Refused()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        await AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingDelegated, $"advisor-{Guid.NewGuid():N}");
+        _mode.Mode = "Central";
+        var before = await StoredAsync(user.Id);
+
+        var result = await MirrorService.ApplyMirrorAsync(Mirror(user.Id, accountId));
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Mirror_WrongAccountId_Refused()
+    {
+        var (user, _) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var before = await StoredAsync(user.Id);
+
+        var result = await MirrorService.ApplyMirrorAsync(Mirror(user.Id, $"central-{Guid.NewGuid():N}"));
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Mirror_UnlinkedUser_Refused()
+    {
+        _mode.Mode = "Local";
+        var user = await CreateUserAsync();
+        var before = await StoredAsync(user.Id);
+
+        var result = await MirrorService.ApplyMirrorAsync(Mirror(user.Id, $"central-{Guid.NewGuid():N}"));
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    private async Task<(string Hash, string Stamp)?> TryStoredAsync(int userId)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        var row = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => new { u.PasswordHash, u.SecurityStamp }).SingleOrDefaultAsync();
+        return row == null ? null : (row.PasswordHash, row.SecurityStamp);
+    }
+}

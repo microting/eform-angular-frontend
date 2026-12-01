@@ -47,6 +47,45 @@ public sealed class CentralSyncResponse
     public bool Ok { get; set; }
 }
 
+public sealed class CentralCreateAccountPayload
+{
+    public int TenantUserId { get; set; }
+    public string? Email { get; set; }
+    public string UserName { get; set; } = "";
+    public string? PhoneNumber { get; set; }
+    public string? PasswordHash { get; set; }
+    public string SecurityStamp { get; set; } = "";
+    public bool EmailConfirmed { get; set; }
+    public bool TwoFactorEnabled { get; set; }
+    public string? AuthenticatorSecret { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+}
+
+public sealed class CentralCreateAccountResponse
+{
+    public string? AccountId { get; set; }
+}
+
+/// <summary>
+/// A change made on my.microting.com, mirrored to the tenant (api/identity/central-mirror).
+/// Null fields are left as they are. <see cref="AccountId"/> must equal the user's
+/// my.microting.com/central link key, or the mirror is refused.
+/// </summary>
+public sealed class CentralMirrorPayload
+{
+    public int TenantUserId { get; set; }
+    public string AccountId { get; set; } = "";
+    public string? PasswordHash { get; set; }
+    public string? SecurityStamp { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public bool? TwoFactorEnabled { get; set; }
+    public string? AuthenticatorSecret { get; set; }
+}
+
 public sealed class CentralForgotRequest
 {
     public string Identifier { get; set; } = "";

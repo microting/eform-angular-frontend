@@ -47,6 +47,12 @@ public sealed class CentralIdentityClient(
     public async Task<bool> SyncAsync(CentralSyncPayload payload, CancellationToken ct)
         => (await SendAsync<CentralSyncResponse>(HttpMethod.Post, "sync", payload, ct))?.Ok == true;
 
+    public async Task<string?> CreateAccountAsync(CentralCreateAccountPayload payload, CancellationToken ct)
+    {
+        var accountId = (await SendAsync<CentralCreateAccountResponse>(HttpMethod.Post, "accounts", payload, ct))?.AccountId;
+        return string.IsNullOrWhiteSpace(accountId) ? null : accountId;
+    }
+
     public async Task ForgotAsync(string identifier, CancellationToken ct)
         => await SendAsync<object>(HttpMethod.Post, "forgot", new CentralForgotRequest { Identifier = identifier }, ct);
 

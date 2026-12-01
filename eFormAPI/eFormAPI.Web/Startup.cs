@@ -47,6 +47,7 @@ using Infrastructure.Models.Settings.Plugins;
 using Infrastructure.Models.DelegatedAccess;
 using Infrastructure.Models.CentralLogin;
 using Services.CentralLogin;
+using Hosting.CentralLogin;
 using Services;
 using Services.Security;
 using Microsoft.AspNetCore.Builder;
@@ -110,17 +111,19 @@ public class Startup(IConfiguration configuration)
             loggingBuilder.AddConsole();
             loggingBuilder.AddDebug();
         });
+        // Tenant → my.microting.com user sync (central login); a singleton, read by every pooled BaseDbContext.
+        services.AddSingleton<CentralUserSyncInterceptor>();
         if (!string.IsNullOrEmpty(Configuration["ConnectionString"]))
         {
             Log.LogEvent("We do have a ConnectionString");
             services.AddEntityFrameworkMySql()
-                .AddDbContextPool<BaseDbContext>(o => o.UseMySql(
+                .AddDbContextPool<BaseDbContext>((sp, o) => o.UseMySql(
                     Configuration["ConnectionString"], new MariaDbServerVersion(
                         ServerVersion.AutoDetect(Configuration["ConnectinString"])), mySqlOptionsAction: builder =>
                     {
                         builder.EnableRetryOnFailure();
                         builder.UseParameterizedCollectionMode(ParameterTranslationMode.Constant);
-                    }));
+                    }).WithCentralSync(sp));
 
             services.AddHealthChecks()
                 .AddMySql(Configuration["ConnectinString"]!);
@@ -166,13 +169,13 @@ public class Startup(IConfiguration configuration)
                 {
                     Log.LogEvent("Using the DefaultConnection ConnectionString");
                     services.AddEntityFrameworkMySql()
-                        .AddDbContextPool<BaseDbContext>(o => o.UseMySql(
+                        .AddDbContextPool<BaseDbContext>((sp, o) => o.UseMySql(
                             Configuration.MyConnectionString(), new MariaDbServerVersion(
                                 ServerVersion.AutoDetect(Configuration.MyConnectionString())), mySqlOptionsAction: builder =>
                             {
                                 builder.EnableRetryOnFailure();
                                 builder.UseParameterizedCollectionMode(ParameterTranslationMode.Constant);
-                            }));
+                            }).WithCentralSync(sp));
 
                     services.AddHealthChecks()
                         .AddMySql(Configuration.MyConnectionString());
@@ -215,12 +218,12 @@ public class Startup(IConfiguration configuration)
                     // We use this hack to get the project started and we actually don't use this connection, but it's needed for the service to start.
                     // Once we have the correct connectionstring in the connection.json, we restart the server and the above method is used.
                     services.AddEntityFrameworkMySql()
-                        .AddDbContextPool<BaseDbContext>(o => o.UseMySql(
+                        .AddDbContextPool<BaseDbContext>((sp, o) => o.UseMySql(
                             "server=localhost;", new MariaDbServerVersion(
                                 new Version(10, 4, 0)), mySqlOptionsAction: builder =>
                             {
                                 builder.EnableRetryOnFailure();
-                            }));
+                            }).WithCentralSync(sp));
                 }
             }
         }
@@ -448,6 +451,7 @@ public class Startup(IConfiguration configuration)
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IDelegatedAssertionValidator, DelegatedAssertionValidator>();
         services.AddScoped<IDelegatedSignInService, DelegatedSignInService>();
+        services.AddScoped<ICentralMirrorService, CentralMirrorService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<ITemplatesService, EFormService>();

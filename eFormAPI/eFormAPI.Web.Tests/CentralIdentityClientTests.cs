@@ -163,6 +163,51 @@ public sealed class CentralIdentityClientTests
             .And.Contain("\"email\":\"jane.doe@example.org\""));
     }
 
+    private static CentralCreateAccountPayload NewAccount() => new()
+    {
+        TenantUserId = 12, Email = "jane.doe@example.org", UserName = "jane.doe@example.org", SecurityStamp = "stamp-2",
+        EmailConfirmed = true,
+    };
+
+    [Test]
+    public async Task CreateAccount_PostsContractBody_AndReturnsAccountId()
+    {
+        var stub = new Stub(_ => Json("{\"accountId\":\"acc-42\"}"));
+        Assert.That(await Make(stub).CreateAccountAsync(NewAccount(), CancellationToken.None), Is.EqualTo("acc-42"));
+        Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Post));
+        Assert.That(stub.Requests[0].RequestUri!.ToString(), Is.EqualTo("https://portal.example.org/central/accounts"));
+        Assert.That(stub.Bodies[0], Does.Contain("\"tenantUserId\":12").And.Contain("\"userName\":\"jane.doe@example.org\"")
+            .And.Contain("\"securityStamp\":\"stamp-2\"").And.Contain("\"emailConfirmed\":true")
+            .And.Contain("\"twoFactorEnabled\":false"));
+    }
+
+    [TestCase(HttpStatusCode.Conflict, "{\"reason\":\"duplicate_email\"}")]
+    [TestCase(HttpStatusCode.UnprocessableEntity, "{}")]
+    [TestCase(HttpStatusCode.InternalServerError, "{}")]
+    [TestCase(HttpStatusCode.OK, "{\"accountId\":\"\"}")]
+    [TestCase(HttpStatusCode.OK, "{}")]
+    [TestCase(HttpStatusCode.OK, "not json")]
+    public async Task CreateAccount_AnyFailure_IsNull(HttpStatusCode code, string body)
+    {
+        var c = Make(new Stub(_ => Json(body, code)));
+        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+    }
+
+    [TestCaseSource(nameof(TransportFailures))]
+    public async Task CreateAccount_TransportFailure_IsNull(Exception failure)
+    {
+        var c = Make(new ThrowingHandler(failure));
+        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task CreateAccount_NoConfig_IsNull_WithoutCallingNetwork()
+    {
+        var stub = new Stub(_ => Json("{\"accountId\":\"acc-42\"}"));
+        Assert.That(await Make(stub, secret: "").CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+        Assert.That(stub.Requests, Is.Empty);
+    }
+
     [Test]
     public async Task Status_GetsList_WithIdsInQuery()
     {
