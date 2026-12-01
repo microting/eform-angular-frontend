@@ -28,14 +28,20 @@ using NUnit.Framework;
 namespace eFormAPI.Web.Integration.Tests.Security;
 
 /// <summary>
-/// REQUIREMENT 1, asserted mechanically: no runtime binding.
+/// REQUIREMENT 1, asserted mechanically: no runtime binding — as amended by central login
+/// (spec 2026-12-01-central-login-design.md §13.3, approved by the owner).
 ///
-/// Login stays email-or-username plus password, hashed and verified locally by this
-/// installation's own Identity stack. The acceptance test is blunt: if my.microting.com
-/// disappeared permanently, every login here must keep working, with the same passwords,
-/// forever. The only capability the feature adds is that an authorised caller can SET a
-/// password on an account identified by a link — never that a link is consulted to let
-/// anyone in, and never that a missing link keeps anyone out.
+/// Login stays email-or-username plus password, and the local hash stays and is kept
+/// equal to the central one. The acceptance test is blunt: if my.microting.com
+/// disappeared permanently, every login here must keep working, with the same passwords —
+/// in Local mode because only the local hash is ever asked, and in Central mode because
+/// an unreachable my.microting.com falls back to the local hash. The amendment: the login
+/// path MAY consult the "my.microting.com/central" link, but only in the two central-login
+/// readers on the allowlist below: the password-check hook
+/// (Hosting/Security/CentralAwareSignInManager.cs) and the central web sign-in
+/// (Services/CentralLogin/CentralSignInService.cs). Everything else stands: AuthService, UserService and ClaimsTransformer
+/// stay byte-identical and never name a link, a link never lets anyone in on its own, and
+/// a missing link never keeps anyone out (an unlinked user is checked locally).
 ///
 /// This fixture asserts the stored-credential half of that, against the real Identity
 /// store: an account with no link at all (the overwhelmingly common case — links are
@@ -515,14 +521,21 @@ public class NoRuntimeBindingSourceTests
     private static readonly string[] LinkApis =
         { "FindByLoginAsync", "GetLoginsAsync", "AddLoginAsync", "RemoveLoginAsync" };
 
-    // Check 4: the external-login API is CALLED only from the four allowlisted files. Any later change
-    // to the login path to "look up the link" is a violation by construction.
+    // Check 4: the external-login API is CALLED only from the allowlisted files. Any later change
+    // to the login path to "look up the link" outside the two central-login readers is a
+    // violation by construction.
     //
-    // The allowlist has FOUR entries and that is not a looser rule. UserManagerLockoutExtensions
-    // is never on the login path: it reads a link (GetLoginsAsync in IsDelegatedPrincipalAsync)
-    // only to REFUSE a password or preference write for a delegated principal, or to
-    // withhold UI (MenuService filters menu items on a read path), so it can never grant
-    // authentication or anything else to anyone. It sits at the shared
+    // CentralAwareSignInManager and CentralSignInService are the two login-path readers of the
+    // link, added by the owner-approved amendment of requirement 1 (central-login spec §13.3).
+    // CentralAwareSignInManager reads the "my.microting.com/central" link to decide whether
+    // my.microting.com or the local hash checks the password, and falls back to the local hash
+    // when my.microting.com cannot be reached. CentralSignInService is described further down.
+    //
+    // UserManagerLockoutExtensions does not loosen the rule, because it is never on the login
+    // path. It reads a link (GetLoginsAsync in IsDelegatedPrincipalAsync) only to REFUSE a
+    // password or preference write for a delegated principal, or to withhold UI (MenuService
+    // filters menu items on a read path), so it can never grant authentication or anything
+    // else to anyone. It sits at the shared
     // ReplacePasswordAsync chokepoint on purpose; moving the check into each caller would put
     // the link API into AdminService and scatter a security check across call sites.
     //
@@ -534,25 +547,50 @@ public class NoRuntimeBindingSourceTests
     // namespace ("my.microting.com/delegated"), so nothing it writes is visible to the
     // password paths, which resolve their targets under the P1 constant.
     //
+    // CentralUserSyncInterceptor and CentralMirrorService are the central-login SYNC paths
+    // (spec §13.5, §13.6, §13.12), never the login path. The interceptor reads the
+    // "my.microting.com/central" link to push a linked user's changes to my.microting.com, and
+    // creates that link (AddLoginAsync, no stamp change) for a new user once my.microting.com
+    // has made the account. The mirror service reads it to accept a change from
+    // my.microting.com only for the user whose link key matches; it refuses delegated
+    // principals and user Id 1. Neither can authenticate anyone.
+    //
+    // CentralSignInService is the central WEB sign-in path (spec §8.7, §13.7), the twin of
+    // DelegatedSignInService: after the validator has accepted a my.microting.com assertion of
+    // kind "central", it resolves the user by the "my.microting.com/central" link
+    // (FindByLoginAsync) and requires the assertion's tuid to name the same user. It never
+    // creates a link or a user and never sets a credential; the password login path is
+    // untouched by it.
+    //
+    // AccountController reads the "my.microting.com/central" link (GetLoginsAsync) in
+    // ForgotPassword only to decide whether the reset mail comes from my.microting.com
+    // (Central mode, linked user) or from the tenant as before. It sends a mail; it never
+    // authenticates anyone or sets a credential.
+    //
     // The login-path guarantee is carried by the CI fence (AuthService, UserService and
     // ClaimsTransformer byte-pinned and grep-clean) and by the login-path test below.
     [Test]
-    public void TheExternalLoginApiIsCalledOnlyFromTheFourAllowlistedFiles()
+    public void TheExternalLoginApiIsCalledOnlyFromTheAllowlistedFiles()
     {
         string[] allowed =
         {
             Path.Combine("Services", "AccountService.cs"),
             Path.Combine("Services", "ExternalUserLinkService.cs"),
             Path.Combine("Hosting", "Security", "UserManagerLockoutExtensions.cs"),
-            Path.Combine("Services", "DelegatedSignInService.cs")
+            Path.Combine("Services", "DelegatedSignInService.cs"),
+            Path.Combine("Hosting", "Security", "CentralAwareSignInManager.cs"),
+            Path.Combine("Hosting", "CentralLogin", "CentralUserSyncInterceptor.cs"),
+            Path.Combine("Services", "CentralLogin", "CentralMirrorService.cs"),
+            Path.Combine("Services", "CentralLogin", "CentralSignInService.cs"),
+            Path.Combine("Controllers", "AccountController.cs")
         };
 
         var callers = new List<string>();
         foreach (var file in WebSources())
         {
-            // Comments are stripped first: both allowed files, and AccountController, name
-            // these APIs in prose precisely to explain how the target is resolved, and
-            // documenting the rule must not read as breaking it. Code is what binds.
+            // Comments are stripped first: allowed files name these APIs in prose precisely to
+            // explain how the target is resolved, and documenting the rule must not read as
+            // breaking it. Code is what binds.
             var code = WithoutComments(File.ReadAllText(file));
             if (LinkApis.Any(api => code.Contains(api, StringComparison.Ordinal)))
             {
@@ -566,8 +604,9 @@ public class NoRuntimeBindingSourceTests
 
         Assert.That(offenders, Is.Empty,
             "the link API belongs to the external-link service, the link-targeted "
-            + "set-password service, the password-write refusal guard and the delegated "
-            + "sign-in path, and nowhere else");
+            + "set-password service, the password-write refusal guard, the delegated "
+            + "sign-in path, the central-login readers and sync paths, and the forgot-password "
+            + "routing, and nowhere else");
 
         // Both directions: a check that can only ever report "no offenders" would also pass
         // if the feature were renamed out from under it.

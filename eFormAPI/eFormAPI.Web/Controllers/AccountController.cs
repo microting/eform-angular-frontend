@@ -26,10 +26,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.Auth;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using eFormAPI.Web.Infrastructure.Models.Settings;
 using eFormAPI.Web.Infrastructure.Models.Settings.User;
@@ -39,11 +42,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microting.eForm.Dto;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
 
 namespace eFormAPI.Web.Controllers;
@@ -54,7 +60,11 @@ public class AccountController(
     IEFormCoreService coreHelper,
     IUserService userService,
     UserManager<EformUser> userManager,
-    ILocalizationService localizationService) : Controller
+    ILocalizationService localizationService,
+    IOptionsMonitor<IdentityModeOptions> identityMode,
+    ICentralIdentityClient centralClient,
+    IDbOptions<EmailSettings> emailSettings,
+    ILogger<AccountController> logger) : Controller
 {
     // GET api/account/user-info
     [HttpGet]
@@ -214,14 +224,45 @@ public class AccountController(
     [HttpPost]
     [Route("api/account/forgot-password")]
     [AllowAnonymous]
-    public async Task<OperationResult> ForgotPassword([FromBody] ForgotPasswordModel model)
+    public async Task<OperationResult> ForgotPassword([FromBody] ForgotPasswordModel model,
+        CancellationToken ct)
     {
-        if (ModelState.IsValid)
+        if (!ModelState.IsValid)
         {
-            return await accountService.ForgotPassword(model);
+            return new OperationResult(false);
         }
 
-        return new OperationResult(false);
+        // Central mode (spec 8.7): a user with a my.microting.com account resets the password
+        // on my.microting.com, where it is checked. Everyone else, and every other mode, keeps
+        // the tenant's own mail. The portal always answers 200, so nothing here says which.
+        if (identityMode.CurrentValue.ParsedMode == IdentityMode.Central)
+        {
+            if (await HasCentralAccountAsync(model.Email))
+            {
+                await centralClient.ForgotAsync(model.Email, ct);
+                return new OperationResult(true);
+            }
+
+            // Central mode shows the forgot-password link even without the tenant's SendGrid (the
+            // portal mails linked users). For anyone else there is no mail to send: the same
+            // answer as a sent mail, so the page says nothing about who is linked.
+            if (string.IsNullOrEmpty(emailSettings.Value.SendGridKey))
+            {
+                logger.LogInformation("Forgot password in Central mode: no reset mail sent, the tenant has no mail service");
+                return new OperationResult(true);
+            }
+        }
+
+        return await accountService.ForgotPassword(model);
+    }
+
+    // Reads the link only to choose where the reset mail comes from; it grants nothing.
+    private async Task<bool> HasCentralAccountAsync(string email)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user != null
+               && (await userManager.GetLoginsAsync(user))
+               .Any(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral);
     }
 
 

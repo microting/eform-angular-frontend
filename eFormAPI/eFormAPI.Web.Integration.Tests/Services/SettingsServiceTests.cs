@@ -32,6 +32,8 @@ using eFormAPI.Web.Hosting.Helpers.DbOptions;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers.WritableOptions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using eFormAPI.Web.Infrastructure.Models;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
+using Microsoft.Extensions.Options;
 using eFormAPI.Web.Infrastructure.Models.Settings.Admin;
 using eFormAPI.Web.Infrastructure.Models.Settings.Initial;
 
@@ -51,6 +53,7 @@ namespace eFormAPI.Web.Integration.Tests.Services
         private ILocalizationService _localizationService;
         private IDbOptions<ConnectionStringsSdk> _connectionStringsSdk;
         private IDbOptions<EformTokenOptions> _tokenOptions;
+        private IOptionsMonitor<IdentityModeOptions> _identityMode;
         private SettingsService _settingsService;
 
         public override void DoSetup()
@@ -77,6 +80,8 @@ namespace eFormAPI.Web.Integration.Tests.Services
             _appearanceSettings.Value.Returns(new AppearanceSettings());
             _emailSettings.Value.Returns(new EmailSettings());
             _tokenOptions.Value.Returns(new EformTokenOptions());
+            _identityMode = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
+            _identityMode.CurrentValue.Returns(new IdentityModeOptions());
 
             _settingsService = new SettingsService(
                 _logger,
@@ -90,7 +95,8 @@ namespace eFormAPI.Web.Integration.Tests.Services
                 _localizationService,
                 _connectionStringsSdk,
                 DbContext,
-                _tokenOptions);
+                _tokenOptions,
+                _identityMode);
         }
 
         [Test]
@@ -162,6 +168,34 @@ namespace eFormAPI.Web.Integration.Tests.Services
             // Assert
             Assert.That(result, Is.Not.Null);
             Assert.That(result.Success, Is.True);
+        }
+
+        // Central login (spec 8.2): the login page shows the my.microting.com button in Shadow
+        // and Central, and redirects only in Central with WebRedirect on. No Identity rows is Local.
+        [TestCase(null, false, false, false, false)]
+        [TestCase("Local", true, false, false, false)]
+        [TestCase("Shadow", false, true, false, false)]
+        [TestCase("Shadow", true, true, false, false)]
+        [TestCase("Central", false, true, true, false)]
+        [TestCase("Central", true, true, true, true)]
+        [TestCase("bogus", true, false, false, false)]
+        public void GetLoginPageSettings_CentralFlags_FollowIdentityMode(
+            string mode, bool webRedirect, bool expectedCentralLogin, bool expectedCentralMode,
+            bool expectedWebRedirect)
+        {
+            var identity = new IdentityModeOptions { WebRedirect = webRedirect };
+            if (mode != null)
+            {
+                identity.Mode = mode;
+            }
+            _identityMode.CurrentValue.Returns(identity);
+
+            var result = _settingsService.GetLoginPageSettings();
+
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Model.CentralLogin, Is.EqualTo(expectedCentralLogin));
+            Assert.That(result.Model.CentralMode, Is.EqualTo(expectedCentralMode));
+            Assert.That(result.Model.WebRedirect, Is.EqualTo(expectedWebRedirect));
         }
     }
 }

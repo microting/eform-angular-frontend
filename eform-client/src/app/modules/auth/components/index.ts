@@ -6,3 +6,5 @@ export * from './sign-out/sign-out.component';
 export * from './auth/auth.component';
 export * from './auth/delegated/delegated.component';
 export * from './auth/delegated-start/delegated-start.component';
+export * from './auth/central/central.component';
+export * from './auth/central-start/central-start.component';

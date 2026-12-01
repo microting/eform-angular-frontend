@@ -1,0 +1,10 @@
+<div class="ds-login-form" id="centralStart">
+  @if (refused) {
+    <p id="centralStartError" class="text-center" role="alert">{{ 'Central sign-in refused' | translate }}</p>
+    <a id="centralPasswordLogin" class="ds-btn ds-btn--text" [routerLink]="['/auth']" [queryParams]="{local: 1}">
+      {{ 'Use local login' | translate }}
+    </a>
+  } @else {
+    <p id="centralStartProgress" class="text-center">{{ 'Central sign-in in progress' | translate }}</p>
+  }
+</div>

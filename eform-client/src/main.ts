@@ -101,8 +101,9 @@ registerLocaleData(localeTr);
 registerLocaleData(localeUk);
 
 
-// Must run before Sentry.init: tracing and replay record the URL bar, and a delegated
-// sign-in assertion in the fragment is a bearer credential.
+// Must run before Sentry.init: tracing and replay record the URL bar, and a sign-in
+// assertion in the fragment is a bearer credential. It reads `#assertion=` on any path, so it
+// covers both /auth/delegated and the my.microting.com central login's /auth/central.
 captureDelegatedAssertion();
 
 if (environment.enableSentry) {

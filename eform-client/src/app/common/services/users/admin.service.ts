@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  CentralLoginStatusModel,
   OperationDataResult,
   OperationResult,
   Paged,
@@ -20,6 +21,7 @@ const AdminMethods = {
   ConfirmEmail: '/api/admin/confirm-email',
   EnableTwoFactorAuth: 'api/admin/enable-two-factor',
   DisableTwoFactorAuth: 'api/admin/disable-two-factor',
+  CentralLoginStatus: 'api/identity/central-status',
 };
 
 @Injectable()
@@ -78,5 +80,14 @@ export class AdminService {
 
   resetPassword(id) {
     return this.apiBaseService.get('/api/admin/reset-password/' + id);
+  }
+
+  /**
+   * Admin only, for the given users (the visible page); unlinked ids are left out of the answer.
+   * Fails (success false) when my.microting.com cannot be reached; the caller then hides the column.
+   */
+  getCentralLoginStatus(tenantUserIds: number[]): Observable<OperationDataResult<CentralLoginStatusModel[]>> {
+    return this.apiBaseService.getNoToast<CentralLoginStatusModel[]>(AdminMethods.CentralLoginStatus,
+      {tenantUserIds: tenantUserIds.join(',')});
   }
 }

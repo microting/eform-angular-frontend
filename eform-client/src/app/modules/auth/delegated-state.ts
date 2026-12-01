@@ -55,6 +55,11 @@ const STATE_LENGTH = 32;
  * must refuse to start rather than start insecurely.
  */
 export function generateDelegatedState(): string | null {
+  return generateSignInState();
+}
+
+/** {@link generateDelegatedState} for any sign-in round trip; central-state.ts uses it too. */
+export function generateSignInState(): string | null {
   const webCrypto = typeof crypto === 'undefined' ? undefined : crypto;
   if (!webCrypto || typeof webCrypto.getRandomValues !== 'function') {
     return null;
@@ -76,12 +81,7 @@ export function generateDelegatedState(): string | null {
  * that can only end in a refusal. The caller refuses up front instead.
  */
 export function storeDelegatedState(state: string): boolean {
-  try {
-    sessionStorage.setItem(DELEGATED_STATE_STORAGE_KEY, state);
-    return sessionStorage.getItem(DELEGATED_STATE_STORAGE_KEY) === state;
-  } catch {
-    return false;
-  }
+  return storeSignInState(DELEGATED_STATE_STORAGE_KEY, state);
 }
 
 /**
@@ -92,9 +92,24 @@ export function storeDelegatedState(state: string): boolean {
  * a second one to spend.
  */
 export function takeDelegatedState(): string | null {
+  return takeSignInState(DELEGATED_STATE_STORAGE_KEY);
+}
+
+/** {@link storeDelegatedState} under any key; central-state.ts keeps its own. */
+export function storeSignInState(key: string, state: string): boolean {
   try {
-    const state = sessionStorage.getItem(DELEGATED_STATE_STORAGE_KEY);
-    sessionStorage.removeItem(DELEGATED_STATE_STORAGE_KEY);
+    sessionStorage.setItem(key, state);
+    return sessionStorage.getItem(key) === state;
+  } catch {
+    return false;
+  }
+}
+
+/** {@link takeDelegatedState} under any key. */
+export function takeSignInState(key: string): string | null {
+  try {
+    const state = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
     return state && state.length > 0 ? state : null;
   } catch {
     return null;

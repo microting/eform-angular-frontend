@@ -29,9 +29,15 @@ namespace eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
 /// <param name="Locale">An ngx-translate language id (<c>locale</c>), shape-validated, or "".</param>
 /// <param name="Theme">"light", "dark" or "" (<c>theme</c>).</param>
 /// <param name="TimeZone">A resolvable time zone id (<c>timezone</c>), or "".</param>
+/// <param name="Kind">"delegated" or "central" (<c>kind</c>): which flow the portal minted the
+/// assertion for. The validator only returns the kind its caller asked for, so a delegated
+/// assertion can never sign in centrally and vice versa.</param>
+/// <param name="TenantUserId">For a central assertion, the local user id the portal's account
+/// is linked to (<c>tuid</c>); always positive there. 0 for a delegated assertion.</param>
 public sealed record DelegatedAssertion(
     string Subject, string DisplayName, string RoleTemplate, string JwtId, DateTimeOffset ExpiresAt,
-    string State, string CustomerName = "", string Locale = "", string Theme = "", string TimeZone = "");
+    string State, string CustomerName = "", string Locale = "", string Theme = "", string TimeZone = "",
+    string Kind = "delegated", int TenantUserId = 0);
 
 /// <summary>
 /// The claim names the portal mints and this tenant reads. The portal lives in another
@@ -92,4 +98,32 @@ public static class DelegatedAssertionClaims
 
     /// <summary>Advisor's time zone id. Optional.</summary>
     public static readonly string TimeZone = "timezone";
+
+    /// <summary>
+    /// The flow the assertion was minted for: "central" for central login. Absent or
+    /// "delegated" on a delegated assertion, which predates the claim.
+    /// </summary>
+    public static readonly string Kind = "kind";
+
+    /// <summary>The <see cref="Kind"/> value of a delegated assertion.</summary>
+    public static readonly string DelegatedKind = "delegated";
+
+    /// <summary>The <see cref="Kind"/> value of a central assertion.</summary>
+    public static readonly string CentralKind = "central";
+
+    /// <summary>The linked local user id, on a central assertion only. Required there.</summary>
+    public static readonly string TenantUserId = "tuid";
+}
+
+/// <summary>
+/// The flow an endpoint accepts an assertion for. Each endpoint asks for exactly one, and the
+/// validator refuses an assertion of the other kind, so neither can be replayed at the other.
+/// </summary>
+public enum AssertionKind
+{
+    /// <summary><c>api/auth/delegated</c>: <c>kind</c> absent or "delegated", <c>role_template</c> required.</summary>
+    Delegated,
+
+    /// <summary><c>api/auth/central</c>: <c>kind</c> "central", a positive <c>tuid</c>, no <c>role_template</c>.</summary>
+    Central
 }

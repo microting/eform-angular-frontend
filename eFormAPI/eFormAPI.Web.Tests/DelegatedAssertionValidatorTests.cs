@@ -10,6 +10,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
 using eFormAPI.Web.Services;
 using Microsoft.Extensions.Caching.Memory;
@@ -98,6 +100,8 @@ public sealed class DelegatedAssertionValidatorTests : IDisposable
 
     private DelegatedAssertionValidator CreateValidator(ILogger<DelegatedAssertionValidator> logger = null) => new(
         Monitor(),
+        Substitute.For<IOptionsMonitor<IdentityModeOptions>>(),
+        Substitute.For<ISiteAddressProvider>(),
         _httpClientFactory,
         _cache,
         logger ?? NullLogger<DelegatedAssertionValidator>.Instance);

@@ -33,4 +33,14 @@ public class LoginPageSettingsModel
     public bool ImageLinkVisible { get; set; }
     public bool IsSMTPExists { get; set; }
     public bool IsSendGridExists { get; set; }
+
+    /// <summary>Show "Log ind med my.microting.com": Identity:Mode is Shadow or Central.</summary>
+    public bool CentralLogin { get; set; }
+
+    /// <summary>Identity:Mode is Central: my.microting.com sends a linked user's reset mail, so
+    /// the forgot-password link shows even without the tenant's own SendGrid.</summary>
+    public bool CentralMode { get; set; }
+
+    /// <summary>Send the login page straight to my.microting.com: Mode Central and Identity:WebRedirect on.</summary>
+    public bool WebRedirect { get; set; }
 }

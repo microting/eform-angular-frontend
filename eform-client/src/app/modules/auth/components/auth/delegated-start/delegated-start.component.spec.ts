@@ -64,6 +64,12 @@ describe('DelegatedStartComponent', () => {
     expect(fixture.componentInstance.errorKey).toBe('Delegated sign-in unavailable');
   });
 
+  it('sends "back to login" to the plain password form, never into central login', () => {
+    const {fixture} = create('my.microting.com');
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/auth?local=1');
+  });
+
   it('start route refuses when the browser has no CSPRNG to draw a state from', () => {
     // Removing the function, not stubbing it: a stub is still a function and would take the
     // happy path. The real module is exercised, so this covers generateDelegatedState's null

@@ -183,6 +183,13 @@ body.theme-workspace {
     background: var(--md-surface-variant);
     color: var(--md-on-surface);
   }
+  // A glyph inside a status chip (the user list's Login column) at the chip's text size.
+  .status-chip .mat-icon {
+    width: 1.2em;
+    height: 1.2em;
+    font-size: 1.2em;
+    vertical-align: -0.25em;
+  }
   .chip-row {
     display: flex;
     flex-wrap: wrap;

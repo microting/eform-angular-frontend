@@ -45,3 +45,14 @@
     </button>
   </div>
 </form>
+
+<div class="ds-login-form mt-3" *ngIf="showCentralLogin">
+  <a
+    id="centralLoginBtn"
+    class="ds-btn ds-btn--outlined"
+    [routerLink]="['/auth/central/start']"
+  >
+    <mat-icon>account_circle</mat-icon>
+    {{ 'Log in with my.microting.com' | translate }}
+  </a>
+</div>

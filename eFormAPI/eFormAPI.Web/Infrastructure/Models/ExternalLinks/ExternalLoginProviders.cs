@@ -42,6 +42,13 @@ public static class ExternalLoginProviders
     public static readonly string MyMicrotingDelegated = "my.microting.com/delegated";
 
     /// <summary>
+    /// The provider for central-login links (portal account id as providerKey). Like
+    /// <see cref="MyMicrotingDelegated"/>, deliberately NOT accepted by IsSupported, so the
+    /// link API can never write it.
+    /// </summary>
+    public static readonly string MyMicrotingCentral = "my.microting.com/central";
+
+    /// <summary>
     /// Whether <paramref name="loginProvider"/> is the one supported provider.
     ///
     /// Case-insensitive, because the UserLogins primary key collates

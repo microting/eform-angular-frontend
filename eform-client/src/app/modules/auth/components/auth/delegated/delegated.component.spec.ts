@@ -13,6 +13,7 @@ import {logout} from 'src/app/state/auth/auth.actions';
 import {selectAuthIsAuth} from 'src/app/state/auth/auth.selector';
 import {captureDelegatedAssertion, resetDelegatedAssertion} from '../../../delegated-assertion';
 import {DELEGATED_STATE_STORAGE_KEY} from '../../../delegated-state';
+import {assertionWithState} from '../../../assertion.spec-util';
 
 describe('DelegatedComponent', () => {
   const token = {accessToken: 'tok', tokenType: 'bearer', role: 'admin'};
@@ -20,16 +21,6 @@ describe('DelegatedComponent', () => {
   let authState: {completeLogin: ReturnType<typeof vi.fn>};
   /** Every store dispatch and every completeLogin, in the order they happened. */
   let events: string[];
-
-  /** An assertion carrying `state`, shaped like the portal's but unsigned: the route never verifies it. */
-  function assertionWithState(state: string): string {
-    const b64url = (text: string) =>
-      btoa(String.fromCharCode(...new TextEncoder().encode(text)))
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '');
-    return `${b64url('{"alg":"RS256"}')}.${b64url(JSON.stringify({sub: 'advisor-77', state}))}.sig`;
-  }
 
   /** Mirrors main.ts: the fragment is captured before the app (and Sentry) start. */
   function create(url: string, isAuth = false) {
@@ -86,6 +77,12 @@ describe('DelegatedComponent', () => {
     expect(authService.loginDelegated).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.errorKey).toBe('Delegated sign-in refused');
     expect(text).not.toContain('DelegatedSignInRefused');
+  });
+
+  it('sends "back to login" to the plain password form, never into central login', () => {
+    const fixture = create('/auth/delegated');
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/auth?local=1');
   });
 
   it('ignores the query string', () => {

@@ -8,6 +8,7 @@ import {
 import {
   SecurityGroupsService,
   AdminService,
+  AppSettingsService,
   GoogleAuthService,
 } from 'src/app/common/services';
 import {UsersStateService} from '../store';
@@ -15,7 +16,7 @@ import {AuthStateService} from 'src/app/common/store';
 import {Sort} from '@angular/material/sort';
 import { MtxGridColumn, MtxGrid } from '@ng-matero/extensions/grid';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
-import {Subscription} from 'rxjs';
+import {Subscription, filter, switchMap, take} from 'rxjs';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
@@ -45,6 +46,14 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { EformPaginationComponent } from '../../../../../common/modules/eform-shared/components/eform-pagination/eform-pagination.component';
+import {centralLoginBadges, LoginBadge, withLoginColumn} from './central-login-badges';
+
+/** What the Login column shows for one linked user. */
+interface CentralLoginRow {
+  badges: LoginBadge[];
+  twoFactorEnabled: boolean;
+  locked: boolean;
+}
 
 @AutoUnsubscribe()
 @Component({
@@ -54,6 +63,7 @@ import { EformPaginationComponent } from '../../../../../common/modules/eform-sh
 })
 export class UsersPageComponent implements OnInit, OnDestroy {
   private adminService = inject(AdminService);
+  private appSettingsService = inject(AppSettingsService);
   private store = inject(Store);
   authStateService = inject(AuthStateService);
   private googleAuthService = inject(GoogleAuthService);
@@ -70,6 +80,12 @@ export class UsersPageComponent implements OnInit, OnDestroy {
 
   spinnerStatus: boolean;
   isChecked = true;
+  /** my.microting.com sign-in status per linked user of the visible page; null hides the Login column. */
+  centralLoginStatus: Map<number, CentralLoginRow> | null = null;
+  /** An admin on a Shadow or Central tenant: the Login column is asked for on every page load. */
+  centralLoginEnabled = false;
+  centralLoginEnabledSub$: Subscription;
+  centralLoginStatusSub$: Subscription;
 
   tableHeaders: MtxGridColumn[] = [
     {header: this.translateService.stream('Id'), field: 'id', sortProp: {id: 'Id'}, sortable: true},
@@ -118,6 +134,7 @@ export class UsersPageComponent implements OnInit, OnDestroy {
     this.getUserInfoList();
     this.getTwoFactorInfo();
     this.getSecurityGroups();
+    this.initCentralLogin();
     // this.getCurrentUserClaimsAsyncSub$ = this.authStateService.currentUserClaimsAsync.subscribe(x => {
     //   if(x.usersUpdate || x.usersDelete) {
     //     this.tableHeaders = [...this.tableHeaders.filter(x => x.field !== 'actions'),
@@ -163,11 +180,49 @@ export class UsersPageComponent implements OnInit, OnDestroy {
       );
   }
 
+  /**
+   * The Login column (central login): only for an admin (the endpoint is admin-only), only when
+   * the tenant is in Shadow or Central mode, and only when my.microting.com answered. Any
+   * failure leaves the column hidden.
+   */
+  initCentralLogin() {
+    this.centralLoginEnabledSub$ = this.selectCurrentUserIsAdmin$.pipe(
+      take(1),
+      filter((isAdmin) => !!isAdmin),
+      switchMap(() => this.appSettingsService.getLoginPageSettings()),
+      filter((settings) => !!settings?.success && !!settings.model?.centralLogin),
+    ).subscribe(() => {
+      this.centralLoginEnabled = true;
+      this.getCentralLoginStatus();
+    });
+  }
+
+  /** The status of the visible page's users only; called again whenever the page reloads. */
+  getCentralLoginStatus() {
+    const ids = (this.userInfoModelList?.entities ?? []).map((user) => user.id);
+    if (!this.centralLoginEnabled || ids.length === 0) {
+      return;
+    }
+    this.centralLoginStatusSub$?.unsubscribe();
+    this.centralLoginStatusSub$ = this.adminService.getCentralLoginStatus(ids).subscribe((result) => {
+      if (!result?.success || !result.model) {
+        return;
+      }
+      this.centralLoginStatus = new Map(result.model.map((status) => [
+        status.tenantUserId,
+        {badges: centralLoginBadges(status.methods), twoFactorEnabled: status.twoFactorEnabled, locked: status.locked},
+      ]));
+      this.tableHeaders = withLoginColumn(this.tableHeaders,
+        {header: this.translateService.stream('Login method'), field: 'centralLogin', sortable: false});
+    });
+  }
+
   getUserInfoList() {
     this.usersStateService.getAllUsers()
       .subscribe((data) => {
         if (data && data.model) {
           this.userInfoModelList = data.model;
+          this.getCentralLoginStatus();
         }
       });
   }
