@@ -553,6 +553,13 @@ public class NoRuntimeBindingSourceTests
     // my.microting.com only for the user whose link key matches; it refuses delegated
     // principals and user Id 1. Neither can authenticate anyone.
     //
+    // CentralSignInService is the central WEB sign-in path (spec §8.7, §13.7), the twin of
+    // DelegatedSignInService: after the validator has accepted a my.microting.com assertion of
+    // kind "central", it resolves the user by the "my.microting.com/central" link
+    // (FindByLoginAsync) and requires the assertion's tuid to name the same user. It never
+    // creates a link or a user and never sets a credential; the password login path is
+    // untouched by it.
+    //
     // The login-path guarantee is carried by the CI fence (AuthService, UserService and
     // ClaimsTransformer byte-pinned and grep-clean) and by the login-path test below.
     [Test]
@@ -566,7 +573,8 @@ public class NoRuntimeBindingSourceTests
             Path.Combine("Services", "DelegatedSignInService.cs"),
             Path.Combine("Hosting", "Security", "CentralAwareSignInManager.cs"),
             Path.Combine("Hosting", "CentralLogin", "CentralUserSyncInterceptor.cs"),
-            Path.Combine("Services", "CentralLogin", "CentralMirrorService.cs")
+            Path.Combine("Services", "CentralLogin", "CentralMirrorService.cs"),
+            Path.Combine("Services", "CentralLogin", "CentralSignInService.cs")
         };
 
         var callers = new List<string>();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Net.Http;
@@ -9,7 +10,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
+using eFormAPI.Web.Services.CentralLogin;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -39,19 +42,36 @@ namespace eFormAPI.Web.Services;
 /// Every refusal returns the SAME message. The endpoint is an unauthenticated oracle
 /// otherwise — "expired" versus "wrong audience" versus "unknown key" tells an attacker
 /// which part of a forgery to fix next. The specific reason is logged, never returned.
+///
+/// One validator serves two endpoints, told apart by <see cref="AssertionKind"/>: the
+/// delegated one (advisors, gated by DelegatedAccess:Enabled) and the central one (a tenant's
+/// own users signing in at my.microting.com, gated by Identity:Mode Shadow or Central). Both
+/// trust the same portal key; the <c>kind</c> claim is what stops one being replayed at the
+/// other.
 /// </summary>
 public sealed class DelegatedAssertionValidator(
     IOptionsMonitor<DelegatedAccessOptions> options,
+    IOptionsMonitor<IdentityModeOptions> identityOptions,
+    ISiteAddressProvider siteAddress,
     IHttpClientFactory httpClientFactory,
     IMemoryCache cache,
     ILogger<DelegatedAssertionValidator> logger) : IDelegatedAssertionValidator
 {
+    /// <summary>Central-login issuer when DelegatedAccess:Issuer is not set.</summary>
+    public static readonly string DefaultCentralIssuer = "https://my.microting.com";
+
+    /// <summary>Central-login JWKS when DelegatedAccess:JwksUri is not set.</summary>
+    public static readonly string DefaultCentralJwksUri =
+        "https://my.microting.com/api/my-microting-pn/delegated/.well-known/jwks.json";
+
     /// <summary>The single, uniform refusal. See the class remarks: no oracle.</summary>
     private const string RejectedMessage = "DelegatedAssertionRejected";
 
     private const string JwksCachePrefix = "DelegatedAccess:Jwks:";
     private const string JwksCooldownPrefix = "DelegatedAccess:JwksAttemptedAt:";
     private const string JtiCachePrefix = "DelegatedAccess:Jti:";
+    private const string CustomerNoCachePrefix = "CentralLogin:CustomerNo:";
+    private static readonly TimeSpan CustomerNoCacheDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>Longest attacker-controlled value written to a log line.</summary>
     private const int MaxLoggedValueChars = 128;
@@ -110,6 +130,13 @@ public sealed class DelegatedAssertionValidator(
     /// </summary>
     private static readonly TimeSpan MaxAssertionLifetime = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// The same bound for a central assertion, which the portal mints for 120 seconds. A
+    /// central assertion is a password-equivalent for one of the tenant's own users, so it
+    /// gets the tight bound its contract allows rather than the delegated one.
+    /// </summary>
+    private static readonly TimeSpan MaxCentralAssertionLifetime = TimeSpan.FromMinutes(5);
+
     private const int ProfileTextMaxChars = 128;
 
     /// <summary>
@@ -125,31 +152,73 @@ public sealed class DelegatedAssertionValidator(
     /// </summary>
     private static readonly object ReplayGate = new();
 
-    public async Task<OperationDataResult<DelegatedAssertion>> ValidateAsync(string rawToken, CancellationToken ct)
+    /// <summary>
+    /// What one kind of assertion is checked against: the trust anchor (issuer and JWKS),
+    /// this tenant's audience, the allowed skew and the lifetime cap.
+    /// </summary>
+    private sealed record TrustSettings(
+        string Issuer, string JwksUri, string Audience, int ClockSkewSeconds, TimeSpan MaxLifetime);
+
+    public Task<OperationDataResult<DelegatedAssertion>> ValidateAsync(string rawToken, CancellationToken ct)
+        => ValidateAsync(rawToken, AssertionKind.Delegated, ct);
+
+    public async Task<OperationDataResult<DelegatedAssertion>> ValidateAsync(
+        string rawToken, AssertionKind expected, CancellationToken ct)
     {
         // The outermost fail-closed net. Nothing below is allowed to surface an exception
         // to the endpoint: a 500 from a malformed token is both an oracle and a DoS.
         try
         {
-            return await ValidateCoreAsync(rawToken, ct);
+            return await ValidateCoreAsync(rawToken, expected, ct);
         }
         catch (Exception e)
         {
-            logger.LogWarning(e, "Delegated assertion refused: unexpected error during validation.");
+            logger.LogWarning(e, "{Expected} assertion refused: unexpected error during validation.", expected);
             return Rejected();
         }
     }
 
-    private async Task<OperationDataResult<DelegatedAssertion>> ValidateCoreAsync(string rawToken, CancellationToken ct)
+    /// <summary>
+    /// The settings for <paramref name="expected"/>, or null when that kind is switched off
+    /// or cannot be configured safely on this tenant.
+    ///
+    /// Read per request, never captured: every value must follow the DB without a restart.
+    /// The JWKS cache key includes JwksUri, so a changed URI misses the old keys.
+    /// </summary>
+    private async Task<TrustSettings> ResolveTrustSettingsAsync(AssertionKind expected)
     {
-        // Read per request, never captured: Enabled/Issuer/JwksUri/Audience must follow the DB
-        // without a restart. The JWKS cache key includes JwksUri, so a changed URI misses the old keys.
         var opts = options.CurrentValue;
+
+        if (expected == AssertionKind.Central)
+        {
+            var identity = identityOptions.CurrentValue;
+            if (identity.ParsedMode is not (IdentityMode.Shadow or IdentityMode.Central))
+            {
+                logger.LogDebug("Central assertion refused: central login is not enabled on this tenant.");
+                return null;
+            }
+
+            // The audience is the tenant's own customer number, resolved exactly as the
+            // portal client resolves the user name of its credential.
+            var customerNo = await ResolveCustomerNoCachedAsync(identity, opts);
+            if (customerNo == null)
+            {
+                logger.LogError("Central login is enabled but this tenant's customer number cannot be resolved. Refusing every central assertion.");
+                return null;
+            }
+
+            return new TrustSettings(
+                string.IsNullOrWhiteSpace(opts.Issuer) ? DefaultCentralIssuer : opts.Issuer,
+                string.IsNullOrWhiteSpace(opts.JwksUri) ? DefaultCentralJwksUri : opts.JwksUri,
+                customerNo.Value.ToString(CultureInfo.InvariantCulture),
+                opts.ClockSkewSeconds,
+                MaxCentralAssertionLifetime);
+        }
 
         if (!opts.Enabled)
         {
             logger.LogDebug("Delegated assertion refused: delegated access is disabled on this tenant.");
-            return Rejected();
+            return null;
         }
 
         if (string.IsNullOrWhiteSpace(opts.Issuer)
@@ -159,12 +228,45 @@ public sealed class DelegatedAssertionValidator(
             // Enabled but half-configured is the dangerous state: an empty ValidAudience
             // or ValidIssuer would otherwise be compared against and could be matched.
             logger.LogError("Delegated access is enabled but Issuer, JwksUri or Audience is not configured. Refusing every assertion.");
+            return null;
+        }
+
+        return new TrustSettings(opts.Issuer, opts.JwksUri, opts.Audience, opts.ClockSkewSeconds, MaxAssertionLifetime);
+    }
+
+    /// <summary>
+    /// <see cref="TenantCustomerNumber.ResolveAsync"/>, cached briefly. Its last fallback reads
+    /// the site address from the database, which an anonymous caller must not be able to
+    /// trigger on every POST. The key carries the two configured values, so a changed
+    /// Identity:CustomerNo or DelegatedAccess:Audience is picked up at once; a failure is
+    /// cached too (as 0), for the same reason.
+    /// </summary>
+    private async Task<int?> ResolveCustomerNoCachedAsync(IdentityModeOptions identity, DelegatedAccessOptions delegated)
+    {
+        var key = $"{CustomerNoCachePrefix}{identity.CustomerNo}|{delegated.Audience}";
+        if (!cache.TryGetValue(key, out int customerNo))
+        {
+            customerNo = await TenantCustomerNumber.ResolveAsync(identity, delegated, siteAddress) ?? 0;
+            cache.Set(key, customerNo, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = CustomerNoCacheDuration });
+        }
+
+        return customerNo > 0 ? customerNo : null;
+    }
+
+    private async Task<OperationDataResult<DelegatedAssertion>> ValidateCoreAsync(
+        string rawToken, AssertionKind expected, CancellationToken ct)
+    {
+        // Size first: resolving the central audience can read the site address from the
+        // database, which an anonymous megabyte POST must not reach.
+        if (string.IsNullOrWhiteSpace(rawToken) || rawToken.Length > MaxTokenChars)
+        {
+            logger.LogDebug("{Expected} assertion refused: missing or oversized token.", expected);
             return Rejected();
         }
 
-        if (string.IsNullOrWhiteSpace(rawToken) || rawToken.Length > MaxTokenChars)
+        var trust = await ResolveTrustSettingsAsync(expected);
+        if (trust == null)
         {
-            logger.LogDebug("Delegated assertion refused: missing or oversized token.");
             return Rejected();
         }
 
@@ -178,7 +280,7 @@ public sealed class DelegatedAssertionValidator(
 
         if (!handler.CanReadToken(rawToken))
         {
-            logger.LogDebug("Delegated assertion refused: not a readable JWS.");
+            logger.LogDebug("{Expected} assertion refused: not a readable JWS.", expected);
             return Rejected();
         }
 
@@ -190,7 +292,7 @@ public sealed class DelegatedAssertionValidator(
         catch (Exception e)
         {
             // e.Message can quote the raw token segment, so it is sanitised and the exception object is not logged.
-            logger.LogDebug("Delegated assertion refused: unparseable token: {Reason}", ForLog(e.Message));
+            logger.LogDebug("{Expected} assertion refused: unparseable token: {Reason}", expected, ForLog(e.Message));
             return Rejected();
         }
 
@@ -205,11 +307,11 @@ public sealed class DelegatedAssertionValidator(
         // independent barriers, because this is the one check that must never be missed.
         if (!string.Equals(unverified.Header.Alg, SecurityAlgorithms.RsaSha256, StringComparison.Ordinal))
         {
-            logger.LogWarning("Delegated assertion refused: algorithm {Algorithm} is not permitted.", ForLog(unverified.Header.Alg));
+            logger.LogWarning("{Expected} assertion refused: algorithm {Algorithm} is not permitted.", expected, ForLog(unverified.Header.Alg));
             return Rejected();
         }
 
-        var keys = await ResolveCandidateKeysAsync(opts, unverified.Header.Kid, ct);
+        var keys = await ResolveCandidateKeysAsync(trust, unverified.Header.Kid, ct);
         if (keys == null || keys.Count == 0)
         {
             return Rejected();
@@ -218,14 +320,14 @@ public sealed class DelegatedAssertionValidator(
         var validationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = opts.Issuer,
+            ValidIssuer = trust.Issuer,
             ValidateAudience = true,
-            ValidAudience = opts.Audience,
+            ValidAudience = trust.Audience,
             ValidateLifetime = true,
             RequireExpirationTime = true,
             RequireSignedTokens = true,
             ValidateIssuerSigningKey = true,
-            ClockSkew = TimeSpan.FromSeconds(Math.Max(0, opts.ClockSkewSeconds)),
+            ClockSkew = TimeSpan.FromSeconds(Math.Max(0, trust.ClockSkewSeconds)),
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             // The ONLY source of keys is the portal's JWKS. No configured fallback key, no
             // "issuer signing key" from anywhere else, and emphatically not this tenant's
@@ -243,21 +345,21 @@ public sealed class DelegatedAssertionValidator(
         catch (Exception e)
         {
             // Signature, issuer, audience, lifetime and algorithm failures all land here.
-            logger.LogWarning("Delegated assertion refused: {Reason}", ForLog(e.Message));
+            logger.LogWarning("{Expected} assertion refused: {Reason}", expected, ForLog(e.Message));
             return Rejected();
         }
 
         if (jwt == null)
         {
-            logger.LogWarning("Delegated assertion refused: validated token was not a JWS.");
+            logger.LogWarning("{Expected} assertion refused: validated token was not a JWS.", expected);
             return Rejected();
         }
 
         // Re-assert on the VALIDATED token rather than trusting the pre-parse above.
         if (!string.Equals(jwt.Header.Alg, SecurityAlgorithms.RsaSha256, StringComparison.Ordinal)
-            || !string.Equals(jwt.Issuer, opts.Issuer, StringComparison.Ordinal))
+            || !string.Equals(jwt.Issuer, trust.Issuer, StringComparison.Ordinal))
         {
-            logger.LogWarning("Delegated assertion refused: algorithm or issuer changed between parse and validation.");
+            logger.LogWarning("{Expected} assertion refused: algorithm or issuer changed between parse and validation.", expected);
             return Rejected();
         }
 
@@ -265,16 +367,16 @@ public sealed class DelegatedAssertionValidator(
         // matches, so a multi-audience assertion minted for {1043, 1054} would be accepted
         // at both — which is precisely the cross-tenant replay the design forbids.
         var audiences = jwt.Audiences?.ToList() ?? [];
-        if (audiences.Count != 1 || !string.Equals(audiences[0], opts.Audience, StringComparison.Ordinal))
+        if (audiences.Count != 1 || !string.Equals(audiences[0], trust.Audience, StringComparison.Ordinal))
         {
-            logger.LogWarning("Delegated assertion refused: audience is not exactly this tenant.");
+            logger.LogWarning("{Expected} assertion refused: audience is not exactly this tenant.", expected);
             return Rejected();
         }
 
         var subject = jwt.Subject;
         if (string.IsNullOrWhiteSpace(subject))
         {
-            logger.LogWarning("Delegated assertion refused: no sub claim.");
+            logger.LogWarning("{Expected} assertion refused: no sub claim.", expected);
             return Rejected();
         }
 
@@ -283,12 +385,47 @@ public sealed class DelegatedAssertionValidator(
         {
             // No jti means no replay defence, so an assertion without one is worthless to
             // us however well it is signed.
-            logger.LogWarning("Delegated assertion refused: no jti claim.");
+            logger.LogWarning("{Expected} assertion refused: no jti claim.", expected);
+            return Rejected();
+        }
+
+        // KIND. A delegated assertion predates the claim, so for it "absent" means
+        // delegated; a central one must say so. Ordinal and exact: "Central" is not "central".
+        var expectedKind = expected == AssertionKind.Central
+            ? DelegatedAssertionClaims.CentralKind
+            : DelegatedAssertionClaims.DelegatedKind;
+        var kind = ClaimOrEmpty(jwt, DelegatedAssertionClaims.Kind);
+        var kindMatches = string.Equals(kind, expectedKind, StringComparison.Ordinal)
+                          || (expected == AssertionKind.Delegated && kind.Length == 0);
+        if (!kindMatches)
+        {
+            logger.LogWarning("{Expected} assertion refused: kind {Kind} does not belong at this endpoint.",
+                expected, ForLog(kind));
             return Rejected();
         }
 
         var roleTemplate = ClaimOrEmpty(jwt, DelegatedAssertionClaims.RoleTemplate);
-        if (string.IsNullOrWhiteSpace(roleTemplate))
+        var tenantUserId = 0;
+        if (expected == AssertionKind.Central)
+        {
+            // A central assertion names the linked local user and never a role: the role
+            // is whatever the tenant already gave that user.
+            if (roleTemplate.Length > 0)
+            {
+                logger.LogWarning("Central assertion refused: it carries a role_template claim.");
+                return Rejected();
+            }
+
+            if (!int.TryParse(ClaimOrEmpty(jwt, DelegatedAssertionClaims.TenantUserId),
+                    NumberStyles.None, CultureInfo.InvariantCulture,
+                    out tenantUserId)
+                || tenantUserId <= 0)
+            {
+                logger.LogWarning("Central assertion refused: no valid tuid claim.");
+                return Rejected();
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(roleTemplate))
         {
             // REQUIRED, and loudly so. These claim names are this repository's own
             // invention and the portal that mints them lives elsewhere, so a mismatch
@@ -297,7 +434,7 @@ public sealed class DelegatedAssertionValidator(
             // string into whatever its default permissions are, on a customer's tenant.
             // Failing here makes any mismatch show up at the first integration sign-in
             // instead of as a quiet over-grant in production.
-            logger.LogWarning("Delegated assertion refused: no role_template claim.");
+            logger.LogWarning("{Expected} assertion refused: no role_template claim.", expected);
             return Rejected();
         }
 
@@ -311,31 +448,32 @@ public sealed class DelegatedAssertionValidator(
             // necessarily happens there, but the check that one exists belongs here too:
             // this endpoint is public, and "the client will check it" is not a defence a
             // server gets to rely on.
-            logger.LogWarning("Delegated assertion refused: no state claim.");
+            logger.LogWarning("{Expected} assertion refused: no state claim.", expected);
             return Rejected();
         }
 
         if (jwt.ValidTo == DateTime.MinValue)
         {
-            logger.LogWarning("Delegated assertion refused: no exp claim.");
+            logger.LogWarning("{Expected} assertion refused: no exp claim.", expected);
             return Rejected();
         }
 
         var expiresAt = new DateTimeOffset(DateTime.SpecifyKind(jwt.ValidTo, DateTimeKind.Utc));
-        var skew = TimeSpan.FromSeconds(Math.Max(0, opts.ClockSkewSeconds));
+        var skew = TimeSpan.FromSeconds(Math.Max(0, trust.ClockSkewSeconds));
 
-        if (expiresAt - DateTimeOffset.UtcNow > MaxAssertionLifetime)
+        if (expiresAt - DateTimeOffset.UtcNow > trust.MaxLifetime)
         {
-            logger.LogWarning("Delegated assertion refused: lifetime exceeds {MaxHours}h.", MaxAssertionLifetime.TotalHours);
+            logger.LogWarning("{Expected} assertion refused: lifetime exceeds {MaxMinutes} minutes.",
+                expected, trust.MaxLifetime.TotalMinutes);
             return Rejected();
         }
 
         // REPLAY — last, and atomic. Retained until the assertion stops being acceptable,
         // which is exp PLUS the skew the lifetime check itself allows; retaining only to
         // exp would leave a skew-wide window in which a spent assertion works again.
-        if (!TryConsumeJwtId(opts, jwtId, expiresAt + skew))
+        if (!TryConsumeJwtId(trust, jwtId, expiresAt + skew))
         {
-            logger.LogWarning("Delegated assertion refused: jti {JwtId} has already been used.", ForLog(jwtId));
+            logger.LogWarning("{Expected} assertion refused: jti {JwtId} has already been used.", expected, ForLog(jwtId));
             return Rejected();
         }
 
@@ -349,11 +487,13 @@ public sealed class DelegatedAssertionValidator(
             DelegatedProfile.Clean(ClaimOrEmpty(jwt, DelegatedAssertionClaims.CustomerName), ProfileTextMaxChars),
             DelegatedProfile.NormaliseLocale(ClaimOrEmpty(jwt, DelegatedAssertionClaims.Locale)),
             DelegatedProfile.NormaliseTheme(ClaimOrEmpty(jwt, DelegatedAssertionClaims.Theme)),
-            DelegatedProfile.NormaliseTimeZone(ClaimOrEmpty(jwt, DelegatedAssertionClaims.TimeZone)));
+            DelegatedProfile.NormaliseTimeZone(ClaimOrEmpty(jwt, DelegatedAssertionClaims.TimeZone)),
+            expectedKind,
+            tenantUserId);
 
         logger.LogInformation(
-            "Delegated assertion accepted for subject {Subject} (jti {JwtId}, expires {ExpiresAt:o}).",
-            ForLog(subject), ForLog(jwtId), expiresAt);
+            "{Expected} assertion accepted for subject {Subject} (jti {JwtId}, expires {ExpiresAt:o}).",
+            expected, ForLog(subject), ForLog(jwtId), expiresAt);
 
         return new OperationDataResult<DelegatedAssertion>(true, assertion);
     }
@@ -363,9 +503,9 @@ public sealed class DelegatedAssertionValidator(
     /// The check and the reservation happen under one lock, so two concurrent requests
     /// carrying the same assertion cannot both pass.
     /// </summary>
-    private bool TryConsumeJwtId(DelegatedAccessOptions opts, string jwtId, DateTimeOffset retainUntil)
+    private bool TryConsumeJwtId(TrustSettings trust, string jwtId, DateTimeOffset retainUntil)
     {
-        var key = $"{JtiCachePrefix}{opts.Issuer}|{opts.Audience}|{jwtId}";
+        var key = $"{JtiCachePrefix}{trust.Issuer}|{trust.Audience}|{jwtId}";
 
         lock (ReplayGate)
         {
@@ -387,9 +527,9 @@ public sealed class DelegatedAssertionValidator(
     /// cold-start fetch and the unknown-<c>kid</c> refetch alike — goes through the same
     /// gate, which both coalesces concurrent callers and rate-limits sequential ones.
     /// </summary>
-    private async Task<List<SecurityKey>> ResolveCandidateKeysAsync(DelegatedAccessOptions opts, string kid, CancellationToken ct)
+    private async Task<List<SecurityKey>> ResolveCandidateKeysAsync(TrustSettings trust, string kid, CancellationToken ct)
     {
-        var cached = GetCachedKeys(opts);
+        var cached = GetCachedKeys(trust);
         if (cached != null)
         {
             var hit = SelectKeys(cached, kid);
@@ -402,7 +542,7 @@ public sealed class DelegatedAssertionValidator(
         // Either nothing is cached, or what is cached does not know this kid. Both need
         // the portal, and both are reachable by an unauthenticated caller, so both go
         // through the gate.
-        var fresh = await FetchThroughGateAsync(opts, cached, ct);
+        var fresh = await FetchThroughGateAsync(trust, cached, ct);
         if (fresh == null)
         {
             return null;
@@ -411,7 +551,7 @@ public sealed class DelegatedAssertionValidator(
         var candidates = SelectKeys(fresh, kid);
         if (candidates.Count == 0)
         {
-            logger.LogWarning("Delegated assertion refused: no published key matches kid {Kid}.", ForLog(kid));
+            logger.LogWarning("Assertion refused: no published key matches kid {Kid}.", ForLog(kid));
             return null;
         }
 
@@ -427,9 +567,9 @@ public sealed class DelegatedAssertionValidator(
     /// the next caller its attempt just as a successful one would.
     /// </summary>
     private async Task<IList<SecurityKey>> FetchThroughGateAsync(
-        DelegatedAccessOptions opts, IList<SecurityKey> staleSnapshot, CancellationToken ct)
+        TrustSettings trust, IList<SecurityKey> staleSnapshot, CancellationToken ct)
     {
-        var gate = FetchGates.GetOrAdd(opts.JwksUri, _ => new SemaphoreSlim(1, 1));
+        var gate = FetchGates.GetOrAdd(trust.JwksUri, _ => new SemaphoreSlim(1, 1));
         var acquired = false;
 
         try
@@ -437,7 +577,7 @@ public sealed class DelegatedAssertionValidator(
             acquired = await gate.WaitAsync(JwksFetchGateWait, ct);
             if (!acquired)
             {
-                logger.LogWarning("Delegated assertion refused: timed out waiting for the in-flight JWKS fetch.");
+                logger.LogWarning("Assertion refused: timed out waiting for the in-flight JWKS fetch.");
                 return null;
             }
 
@@ -445,23 +585,23 @@ public sealed class DelegatedAssertionValidator(
             // Anything that is not the snapshot we came in with is news, and asking the
             // portal again for what we have just been handed would be the amplification
             // this gate exists to prevent.
-            var afterWait = GetCachedKeys(opts);
+            var afterWait = GetCachedKeys(trust);
             if (afterWait != null && !ReferenceEquals(afterWait, staleSnapshot))
             {
                 return afterWait;
             }
 
-            var cooldownKey = JwksCooldownPrefix + opts.JwksUri;
+            var cooldownKey = JwksCooldownPrefix + trust.JwksUri;
             if (cache.TryGetValue(cooldownKey, out _))
             {
-                logger.LogWarning("Delegated assertion refused: the JWKS endpoint was contacted moments ago.");
+                logger.LogWarning("Assertion refused: the JWKS endpoint was contacted moments ago.");
                 return null;
             }
 
             cache.Set(cooldownKey, true,
                 new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = JwksFetchCooldown });
 
-            var keys = await FetchAndCacheKeysAsync(opts, ct);
+            var keys = await FetchAndCacheKeysAsync(trust, ct);
 
             if (keys != null && staleSnapshot == null)
             {
@@ -483,8 +623,8 @@ public sealed class DelegatedAssertionValidator(
     }
 
     /// <summary>The cached key set for this endpoint, or null if there is not a usable one.</summary>
-    private IList<SecurityKey> GetCachedKeys(DelegatedAccessOptions opts)
-        => cache.TryGetValue(JwksCachePrefix + opts.JwksUri, out IList<SecurityKey> keys) && keys is { Count: > 0 }
+    private IList<SecurityKey> GetCachedKeys(TrustSettings trust)
+        => cache.TryGetValue(JwksCachePrefix + trust.JwksUri, out IList<SecurityKey> keys) && keys is { Count: > 0 }
             ? keys
             : null;
 
@@ -494,9 +634,9 @@ public sealed class DelegatedAssertionValidator(
     /// caching the failure as well would turn a one-second blip into a longer outage than
     /// it needs to be.
     /// </summary>
-    private async Task<IList<SecurityKey>> FetchAndCacheKeysAsync(DelegatedAccessOptions opts, CancellationToken ct)
+    private async Task<IList<SecurityKey>> FetchAndCacheKeysAsync(TrustSettings trust, CancellationToken ct)
     {
-        var json = await FetchJwksAsync(opts.JwksUri, ct);
+        var json = await FetchJwksAsync(trust.JwksUri, ct);
         if (json == null)
         {
             // Unreachable, slow, too large or not 2xx. Fail the validation closed: there is
@@ -511,17 +651,17 @@ public sealed class DelegatedAssertionValidator(
         }
         catch (Exception e)
         {
-            logger.LogWarning(e, "Could not parse the JWKS served by {JwksUri}.", opts.JwksUri);
+            logger.LogWarning(e, "Could not parse the JWKS served by {JwksUri}.", trust.JwksUri);
             return null;
         }
 
         if (keys == null || keys.Count == 0)
         {
-            logger.LogWarning("The JWKS served by {JwksUri} contains no usable signing key.", opts.JwksUri);
+            logger.LogWarning("The JWKS served by {JwksUri} contains no usable signing key.", trust.JwksUri);
             return null;
         }
 
-        cache.Set(JwksCachePrefix + opts.JwksUri, keys,
+        cache.Set(JwksCachePrefix + trust.JwksUri, keys,
             new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = JwksCacheDuration });
 
         return keys;

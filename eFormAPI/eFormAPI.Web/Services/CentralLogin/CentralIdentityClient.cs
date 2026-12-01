@@ -75,7 +75,7 @@ public sealed class CentralIdentityClient(
         var logPath = path.Split('?')[0];
         try
         {
-            var customerNo = await ResolveCustomerNoAsync(options);
+            var customerNo = await TenantCustomerNumber.ResolveAsync(options, delegated.CurrentValue, siteAddress);
             if (customerNo == null)
             {
                 return default;
@@ -105,23 +105,4 @@ public sealed class CentralIdentityClient(
             return default;
         }
     }
-
-    private async Task<int?> ResolveCustomerNoAsync(IdentityModeOptions options)
-    {
-        if (TryPositive(options.CustomerNo, out var n) || TryPositive(delegated.CurrentValue.Audience, out n))
-        {
-            return n;
-        }
-
-        var address = await siteAddress.GetSiteAddressAsync();
-        if (Uri.TryCreate(address, UriKind.Absolute, out var uri) || Uri.TryCreate("https://" + address, UriKind.Absolute, out uri))
-        {
-            return TryPositive(uri.Host.Split('.')[0], out n) ? n : null;
-        }
-
-        return null;
-    }
-
-    private static bool TryPositive(string? s, out int n)
-        => int.TryParse(s?.Trim(), out n) && n > 0;
 }

@@ -451,6 +451,7 @@ public class Startup(IConfiguration configuration)
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IDelegatedAssertionValidator, DelegatedAssertionValidator>();
         services.AddScoped<IDelegatedSignInService, DelegatedSignInService>();
+        services.AddScoped<ICentralSignInService, CentralSignInService>();
         services.AddScoped<ICentralMirrorService, CentralMirrorService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<ISettingsService, SettingsService>();
