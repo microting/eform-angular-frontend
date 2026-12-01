@@ -35,7 +35,7 @@ public sealed class CentralMirrorService(
     ILogger<CentralMirrorService> logger) : ICentralMirrorService
 {
     /// <summary>The one refusal, whatever the cause.</summary>
-    public const string RefusedMessage = "CentralMirrorRefused";
+    public static readonly string RefusedMessage = "CentralMirrorRefused";
 
     public async Task<OperationResult> ApplyMirrorAsync(CentralMirrorPayload payload)
     {
@@ -107,12 +107,30 @@ public sealed class CentralMirrorService(
     /// <summary>Provided fields only; null leaves the tenant's value as it is.</summary>
     private static void Apply(EformUser user, CentralMirrorPayload payload)
     {
-        if (payload.PasswordHash != null) user.PasswordHash = payload.PasswordHash;
-        if (payload.SecurityStamp != null) user.SecurityStamp = payload.SecurityStamp;
-        if (payload.Email != null) user.Email = payload.Email;
-        if (payload.PhoneNumber != null) user.PhoneNumber = payload.PhoneNumber;
-        if (payload.FirstName != null) user.FirstName = payload.FirstName;
-        if (payload.LastName != null) user.LastName = payload.LastName;
+        if (payload.PasswordHash != null)
+        {
+            user.PasswordHash = payload.PasswordHash;
+        }
+        if (payload.SecurityStamp != null)
+        {
+            user.SecurityStamp = payload.SecurityStamp;
+        }
+        if (payload.Email != null)
+        {
+            user.Email = payload.Email;
+        }
+        if (payload.PhoneNumber != null)
+        {
+            user.PhoneNumber = payload.PhoneNumber;
+        }
+        if (payload.FirstName != null)
+        {
+            user.FirstName = payload.FirstName;
+        }
+        if (payload.LastName != null)
+        {
+            user.LastName = payload.LastName;
+        }
         if (payload.TwoFactorEnabled != null)
         {
             // Both flags: the tenant counts either as "on" (CentralAwareSignInManager.TwoFactorOn),
@@ -120,7 +138,10 @@ public sealed class CentralMirrorService(
             user.TwoFactorEnabled = payload.TwoFactorEnabled.Value;
             user.IsGoogleAuthenticatorEnabled = payload.TwoFactorEnabled.Value;
         }
-        if (payload.AuthenticatorSecret != null) user.GoogleAuthenticatorSecretKey = payload.AuthenticatorSecret;
+        if (payload.AuthenticatorSecret != null)
+        {
+            user.GoogleAuthenticatorSecretKey = payload.AuthenticatorSecret;
+        }
     }
 
     private OperationResult Refused(int userId)

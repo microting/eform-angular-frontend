@@ -41,7 +41,7 @@ public sealed class CentralReconcileService(
     /// <summary>The first run waits this long, so it does not compete with the host's own start-up work.</summary>
     public static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(30);
 
-    public const int BatchSize = 50;
+    public static readonly int BatchSize = 50;
 
     public static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
 

@@ -81,7 +81,7 @@ public sealed class CentralUserSyncInterceptor(
     }
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
-        InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        InterceptionResult<int> result, CancellationToken cancellationToken)
     {
         Capture(eventData.Context);
         return ValueTask.FromResult(result);
@@ -95,7 +95,7 @@ public sealed class CentralUserSyncInterceptor(
     }
 
     public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         await PushAsync(eventData.Context);
         return result;
@@ -104,12 +104,12 @@ public sealed class CentralUserSyncInterceptor(
     public override void SaveChangesFailed(DbContextErrorEventData eventData) => Forget(eventData.Context);
 
     public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData,
-        CancellationToken cancellationToken = default) => ForgetAsync(eventData.Context);
+        CancellationToken cancellationToken) => ForgetAsync(eventData.Context);
 
     public override void SaveChangesCanceled(DbContextEventData eventData) => Forget(eventData.Context);
 
     public override Task SaveChangesCanceledAsync(DbContextEventData eventData,
-        CancellationToken cancellationToken = default) => ForgetAsync(eventData.Context);
+        CancellationToken cancellationToken) => ForgetAsync(eventData.Context);
 
     private Task ForgetAsync(DbContext context)
     {

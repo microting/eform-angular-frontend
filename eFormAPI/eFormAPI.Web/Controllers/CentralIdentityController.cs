@@ -26,8 +26,8 @@ public class CentralIdentityController(ICentralMirrorService centralMirrorServic
     public Task<OperationResult> ApplyMirror([FromBody] CentralMirrorPayload model)
         => centralMirrorService.ApplyMirrorAsync(model);
 
-    // GET api/identity/central-status?tenantUserIds=3,4 (the users list asks for its visible page;
-    // without the parameter, every linked user)
+    // Query: tenantUserIds, comma separated. The users list asks for its visible page.
+    // Without the parameter, every linked user is returned.
     [HttpGet("central-status")]
     public Task<OperationDataResult<List<CentralStatusItem>>> GetStatus([FromQuery] string? tenantUserIds,
         CancellationToken ct)

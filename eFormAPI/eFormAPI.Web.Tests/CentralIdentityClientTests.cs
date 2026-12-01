@@ -25,16 +25,16 @@ public sealed class CentralIdentityClientTests
         public List<HttpRequestMessage> Requests { get; } = new();
         public List<string> Bodies { get; } = new();
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
-            Bodies.Add(request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct));
+            Bodies.Add(request.Content == null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
             return respond(request);
         }
     }
 
-    private static HttpResponseMessage Json(string json, HttpStatusCode code = HttpStatusCode.OK)
-        => new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    private static HttpResponseMessage Json(string body, HttpStatusCode code = HttpStatusCode.OK)
+        => new(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     private static CentralIdentityClient Make(
         HttpMessageHandler handler, string serverUrl = "https://portal.example.org/central", string secret = "s3cret",
@@ -298,7 +298,7 @@ public sealed class CentralIdentityClientTests
 
     private sealed class ThrowingHandler(Exception e) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => throw e;
     }
 }

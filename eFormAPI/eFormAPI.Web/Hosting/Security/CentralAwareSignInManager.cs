@@ -252,7 +252,7 @@ public class CentralAwareSignInManager(
 /// <summary>Central-login counters (spec §8.3, §8.5). No host-wide metrics mechanism exists, so plain System.Diagnostics.Metrics.</summary>
 public static class CentralLoginMetrics
 {
-    public const string MeterName = "eFormAPI.CentralLogin";
+    public static readonly string MeterName = "eFormAPI.CentralLogin";
 
     private static readonly Meter Meter = new(MeterName);
 

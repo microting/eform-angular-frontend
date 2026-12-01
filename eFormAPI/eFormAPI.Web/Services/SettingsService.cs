@@ -334,8 +334,8 @@ public class SettingsService(
                                string.IsNullOrEmpty(emailSettings.Value.SmtpPort.ToString()),
                 IsSendGridExists = !string.IsNullOrEmpty(emailSettings.Value.SendGridKey)
             };
-            // Shadow shows the button too, so pilots can try it before the tenant switches;
-            // the redirect only ever happens in Central.
+            // Shadow shows the button too, so pilots can try it before the tenant switches.
+            // The redirect only ever happens in Central.
             var identity = identityMode.CurrentValue;
             var mode = identity.ParsedMode;
             model.CentralLogin = mode is IdentityMode.Shadow or IdentityMode.Central;

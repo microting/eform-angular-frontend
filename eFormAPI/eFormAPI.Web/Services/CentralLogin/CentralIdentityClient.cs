@@ -26,7 +26,7 @@ public sealed class CentralIdentityClient(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Most ids one GET /status carries; longer lists are sent in chunks and merged.</summary>
-    public const int StatusChunkSize = 200;
+    public static readonly int StatusChunkSize = 200;
 
     public async Task<CentralVerifyOutcome> VerifyAsync(
         int tenantUserId, string accountId, string password, string securityStamp, CancellationToken ct)

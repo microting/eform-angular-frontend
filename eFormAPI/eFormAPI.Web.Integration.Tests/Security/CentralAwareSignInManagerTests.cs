@@ -44,7 +44,7 @@ namespace eFormAPI.Web.Integration.Tests.Security;
 /// it created.
 /// </summary>
 [TestFixture]
-public class CentralAwareSignInManagerTests : DbTestFixture
+public sealed class CentralAwareSignInManagerTests : DbTestFixture, IDisposable
 {
     private const string RightPhrase = "Correct-horse-1";
     private const string WrongPhrase = "Other-horse-2";
@@ -78,6 +78,12 @@ public class CentralAwareSignInManagerTests : DbTestFixture
     {
         _metrics.Dispose();
         await _host.DisposeAsync();
+    }
+
+    public void Dispose()
+    {
+        _metrics?.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private SignInManager<EformUser> SignInManager
@@ -481,7 +487,7 @@ public class CentralAwareSignInManagerTests : DbTestFixture
     }
 
     /// <summary>Any exception type at all; the hook must treat it as unreachable.</summary>
-    private sealed class ClientFailure : Exception;
+    public sealed class ClientFailure : Exception;
 
     /// <summary>Collects the measurements of one meter, by instrument name.</summary>
     private sealed class MetricRecorder : IDisposable

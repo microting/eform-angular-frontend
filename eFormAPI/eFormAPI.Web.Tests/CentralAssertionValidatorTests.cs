@@ -105,7 +105,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     {
         var jti = Guid.NewGuid().ToString();
 
-        var result = await ValidateCentral(MintCentral(jti: jti, subject: "account-1", tuid: "42"));
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: jti, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
         Assert.That(result.Model.Kind, Is.EqualTo("central"));
@@ -119,7 +119,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     [Test]
     public async Task Central_UsesTheDefaultJwks_WhenDelegatedAccessHasNone()
     {
-        var result = await ValidateCentral(MintCentral());
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
         Assert.That(_handler.LastUri, Is.EqualTo(DelegatedAssertionValidator.DefaultCentralJwksUri));
@@ -131,10 +131,10 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         _delegated.Issuer = "https://portal.example.org";
         _delegated.JwksUri = "https://portal.example.org/jwks.json";
 
-        AssertRefused(await ValidateCentral(MintCentral()));
+        AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null)));
         Assert.That(_handler.LastUri, Is.EqualTo("https://portal.example.org/jwks.json"));
 
-        var result = await ValidateCentral(MintCentral(issuer: "https://portal.example.org"));
+        var result = await ValidateCentral(MintCentral(issuer: "https://portal.example.org", audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null));
         Assert.That(result.Success, Is.True, result.Message);
     }
 
@@ -143,7 +143,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     {
         _delegated.Enabled = false;
 
-        var result = await ValidateCentral(MintCentral());
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
     }
@@ -153,7 +153,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     {
         _identity.Mode = "Shadow";
 
-        var result = await ValidateCentral(MintCentral());
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
     }
@@ -164,7 +164,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         UseDelegatedAccess();
 
         var result = await CreateValidator().ValidateAsync(
-            MintToken(kind: "delegated", roleTemplate: "advisor", tuid: null), CancellationToken.None);
+            MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: "delegated", roleTemplate: "advisor", tuid: null, expires: null), CancellationToken.None);
 
         Assert.That(result.Success, Is.True, result.Message);
         Assert.That(result.Model.Kind, Is.EqualTo("delegated"));
@@ -177,10 +177,10 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     public async Task CentralEndpoint_RefusesDelegatedAssertion()
     {
         // A perfectly valid delegated assertion for this tenant: no kind, a role template.
-        AssertRefused(await ValidateCentral(MintToken(kind: null, roleTemplate: "advisor", tuid: null)));
-        AssertRefused(await ValidateCentral(MintToken(kind: "delegated", roleTemplate: "advisor", tuid: null)));
+        AssertRefused(await ValidateCentral(MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: null, roleTemplate: "advisor", tuid: null, expires: null)));
+        AssertRefused(await ValidateCentral(MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: "delegated", roleTemplate: "advisor", tuid: null, expires: null)));
         // Even with a tuid added, the missing kind is what refuses it.
-        AssertRefused(await ValidateCentral(MintToken(kind: null, roleTemplate: null, tuid: "42")));
+        AssertRefused(await ValidateCentral(MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: null, roleTemplate: null, tuid: "42", expires: null)));
     }
 
     [Test]
@@ -190,11 +190,11 @@ public sealed class CentralAssertionValidatorTests : IDisposable
 
         // Carries everything the delegated path needs, role template included: only the
         // kind can be what refuses it.
-        var token = MintToken(kind: "central", roleTemplate: "advisor", tuid: "42");
+        var token = MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: "central", roleTemplate: "advisor", tuid: "42", expires: null);
 
         AssertRefused(await CreateValidator().ValidateAsync(token, CancellationToken.None));
         AssertRefused(await CreateValidator().ValidateAsync(
-            MintToken(kind: "central", roleTemplate: "advisor", tuid: "42"), AssertionKind.Delegated,
+            MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: "central", roleTemplate: "advisor", tuid: "42", expires: null), AssertionKind.Delegated,
             CancellationToken.None));
     }
 
@@ -202,11 +202,11 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     [TestCase("central ")]
     [TestCase("other")]
     public async Task Central_KindNotExactlyCentral_IsRefused(string kind)
-        => AssertRefused(await ValidateCentral(MintToken(kind: kind, roleTemplate: null, tuid: "42")));
+        => AssertRefused(await ValidateCentral(MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: kind, roleTemplate: null, tuid: "42", expires: null)));
 
     [Test]
     public async Task Central_WithARoleTemplate_IsRefused()
-        => AssertRefused(await ValidateCentral(MintToken(kind: "central", roleTemplate: "advisor", tuid: "42")));
+        => AssertRefused(await ValidateCentral(MintToken(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, kind: "central", roleTemplate: "advisor", tuid: "42", expires: null)));
 
     [TestCase(null)]
     [TestCase("")]
@@ -217,7 +217,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     [TestCase(" 7")]
     [TestCase("99999999999")]
     public async Task Central_WithoutAValidTuid_IsRefused(string tuid)
-        => AssertRefused(await ValidateCentral(MintCentral(tuid: tuid)));
+        => AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: tuid, expires: null)));
 
     // ----------------------------------------------------------------- trust settings
 
@@ -228,13 +228,13 @@ public sealed class CentralAssertionValidatorTests : IDisposable
     {
         _identity.Mode = mode;
 
-        AssertRefused(await ValidateCentral(MintCentral()));
+        AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null)));
         Assert.That(_handler.RequestCount, Is.Zero, "a tenant not in central login must not even fetch keys");
     }
 
     [Test]
     public async Task Central_WrongAudience_IsRefused()
-        => AssertRefused(await ValidateCentral(MintCentral(audience: "1054")));
+        => AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: "1054", subject: "account-1", jti: null, tuid: "42", expires: null)));
 
     [Test]
     public async Task Central_AudienceFallsBackToDelegatedAccessAudience()
@@ -242,7 +242,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         _identity.CustomerNo = "";
         _delegated.Audience = "1054";
 
-        var result = await ValidateCentral(MintCentral(audience: "1054"));
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: "1054", subject: "account-1", jti: null, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
     }
@@ -253,7 +253,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         _identity.CustomerNo = "";
         _siteAddress.GetSiteAddressAsync().Returns("https://966.microting.com");
 
-        var result = await ValidateCentral(MintCentral(audience: "966"));
+        var result = await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: "966", subject: "account-1", jti: null, tuid: "42", expires: null));
 
         Assert.That(result.Success, Is.True, result.Message);
     }
@@ -267,7 +267,7 @@ public sealed class CentralAssertionValidatorTests : IDisposable
 
         for (var i = 0; i < 3; i++)
         {
-            var result = await validator.ValidateAsync(MintCentral(audience: "966"), AssertionKind.Central,
+            var result = await validator.ValidateAsync(MintCentral(issuer: DefaultIssuer, audience: "966", subject: "account-1", jti: null, tuid: "42", expires: null), AssertionKind.Central,
                 CancellationToken.None);
             Assert.That(result.Success, Is.True, result.Message);
         }
@@ -281,18 +281,18 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         _identity.CustomerNo = "";
         _siteAddress.GetSiteAddressAsync().Returns("localhost");
 
-        AssertRefused(await ValidateCentral(MintCentral()));
+        AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null)));
         Assert.That(_handler.RequestCount, Is.Zero);
     }
 
     [Test]
     public async Task Central_LifetimeBeyondFiveMinutes_IsRefused()
-        => AssertRefused(await ValidateCentral(MintCentral(expires: DateTime.UtcNow.AddMinutes(30))));
+        => AssertRefused(await ValidateCentral(MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: DateTime.UtcNow.AddMinutes(30))));
 
     [Test]
     public async Task Central_Replay_Refused()
     {
-        var token = MintCentral();
+        var token = MintCentral(issuer: DefaultIssuer, audience: CustomerNo, subject: "account-1", jti: null, tuid: "42", expires: null);
         var validator = CreateValidator();
 
         var first = await validator.ValidateAsync(token, AssertionKind.Central, CancellationToken.None);
@@ -312,24 +312,26 @@ public sealed class CentralAssertionValidatorTests : IDisposable
         _delegated.Audience = CustomerNo;
     }
 
+    private const string DefaultIssuer = "https://my.microting.com";
+
     private string MintCentral(
-        string issuer = "https://my.microting.com",
-        string audience = CustomerNo,
-        string subject = "account-1",
-        string jti = null,
-        string tuid = "42",
-        DateTime? expires = null)
+        string issuer,
+        string audience,
+        string subject,
+        string jti,
+        string tuid,
+        DateTime? expires)
         => MintToken(issuer, audience, subject, jti, "central", null, tuid, expires);
 
     private string MintToken(
-        string issuer = "https://my.microting.com",
-        string audience = CustomerNo,
-        string subject = "account-1",
-        string jti = null,
-        string kind = "central",
-        string roleTemplate = null,
-        string tuid = "42",
-        DateTime? expires = null)
+        string issuer,
+        string audience,
+        string subject,
+        string jti,
+        string kind,
+        string roleTemplate,
+        string tuid,
+        DateTime? expires)
     {
         var claims = new List<Claim>
         {
