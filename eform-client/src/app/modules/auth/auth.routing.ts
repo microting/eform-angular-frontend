@@ -2,6 +2,8 @@ import {NgModule} from '@angular/core';
 import {RouterModule, Routes} from '@angular/router';
 import {
   AuthComponent,
+  CentralComponent,
+  CentralStartComponent,
   DelegatedComponent,
   DelegatedStartComponent,
   GoogleAuthenticatorComponent,
@@ -33,6 +35,15 @@ const routes: Routes = [
       {
         path: 'delegated',
         component: DelegatedComponent
+      },
+      {
+        // Before 'central', for the same reason as 'delegated/start': my.microting.com login.
+        path: 'central/start',
+        component: CentralStartComponent
+      },
+      {
+        path: 'central',
+        component: CentralComponent
       },
       {
         path: 'restore-password',

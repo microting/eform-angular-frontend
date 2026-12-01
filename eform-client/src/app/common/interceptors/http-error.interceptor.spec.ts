@@ -231,6 +231,19 @@ describe('HttpErrorInterceptor', () => {
     expect(receivedError!.status).toBe(status);
   });
 
+  it.each([401, 500])('passes a %i from the central sign-in through: no logout, no retry', (status) => {
+    const centralUrl = '/api/auth/central';
+    const handler = new ScriptedHandler([() => httpError(status, centralUrl), () => okResponse()]);
+    let receivedError: HttpErrorResponse | null = null;
+    interceptor.intercept(new HttpRequest('POST', centralUrl, {assertion: 'x'}), handler).subscribe({
+      error: (error) => (receivedError = error),
+    });
+
+    expect(handler.requests.length).toBe(1);
+    expect(authStateService.logout).not.toHaveBeenCalled();
+    expect(receivedError!.status).toBe(status);
+  });
+
   it('does not bypass the interceptor for a sibling path such as api/auth/delegated-other', () => {
     const handler = new ScriptedHandler([() => httpError(401, '/api/auth/delegated-other')]);
     interceptor.intercept(new HttpRequest('POST', '/api/auth/delegated-other', {}), handler).subscribe({});

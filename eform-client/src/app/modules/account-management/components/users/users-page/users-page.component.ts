@@ -8,6 +8,7 @@ import {
 import {
   SecurityGroupsService,
   AdminService,
+  AppSettingsService,
   GoogleAuthService,
 } from 'src/app/common/services';
 import {UsersStateService} from '../store';
@@ -15,7 +16,7 @@ import {AuthStateService} from 'src/app/common/store';
 import {Sort} from '@angular/material/sort';
 import { MtxGridColumn, MtxGrid } from '@ng-matero/extensions/grid';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
-import {Subscription} from 'rxjs';
+import {Subscription, filter, switchMap, take} from 'rxjs';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
@@ -45,6 +46,14 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { EformPaginationComponent } from '../../../../../common/modules/eform-shared/components/eform-pagination/eform-pagination.component';
+import {centralLoginBadges, LoginBadge} from './central-login-badges';
+
+/** What the Login column shows for one linked user. */
+interface CentralLoginRow {
+  badges: LoginBadge[];
+  twoFactorEnabled: boolean;
+  locked: boolean;
+}
 
 @AutoUnsubscribe()
 @Component({
@@ -54,6 +63,7 @@ import { EformPaginationComponent } from '../../../../../common/modules/eform-sh
 })
 export class UsersPageComponent implements OnInit, OnDestroy {
   private adminService = inject(AdminService);
+  private appSettingsService = inject(AppSettingsService);
   private store = inject(Store);
   authStateService = inject(AuthStateService);
   private googleAuthService = inject(GoogleAuthService);
@@ -70,6 +80,9 @@ export class UsersPageComponent implements OnInit, OnDestroy {
 
   spinnerStatus: boolean;
   isChecked = true;
+  /** my.microting.com sign-in status per linked user; null hides the Login column. */
+  centralLoginStatus: Map<number, CentralLoginRow> | null = null;
+  centralLoginStatusSub$: Subscription;
 
   tableHeaders: MtxGridColumn[] = [
     {header: this.translateService.stream('Id'), field: 'id', sortProp: {id: 'Id'}, sortable: true},
@@ -118,6 +131,7 @@ export class UsersPageComponent implements OnInit, OnDestroy {
     this.getUserInfoList();
     this.getTwoFactorInfo();
     this.getSecurityGroups();
+    this.getCentralLoginStatus();
     // this.getCurrentUserClaimsAsyncSub$ = this.authStateService.currentUserClaimsAsync.subscribe(x => {
     //   if(x.usersUpdate || x.usersDelete) {
     //     this.tableHeaders = [...this.tableHeaders.filter(x => x.field !== 'actions'),
@@ -161,6 +175,35 @@ export class UsersPageComponent implements OnInit, OnDestroy {
           this.isChecked = data.model;
         },
       );
+  }
+
+  /**
+   * The Login column (central login): only for an admin (the endpoint is admin-only), only when
+   * the tenant is in Shadow or Central mode, and only when my.microting.com answered. Any
+   * failure leaves the column hidden.
+   */
+  getCentralLoginStatus() {
+    this.centralLoginStatusSub$ = this.selectCurrentUserIsAdmin$.pipe(
+      take(1),
+      filter((isAdmin) => !!isAdmin),
+      switchMap(() => this.appSettingsService.getLoginPageSettings()),
+      filter((settings) => !!settings?.success && !!settings.model?.centralLogin),
+      switchMap(() => this.adminService.getCentralLoginStatus()),
+    ).subscribe((result) => {
+      if (!result?.success || !result.model) {
+        return;
+      }
+      this.centralLoginStatus = new Map(result.model.map((status) => [
+        status.tenantUserId,
+        {badges: centralLoginBadges(status.methods), twoFactorEnabled: status.twoFactorEnabled, locked: status.locked},
+      ]));
+      const actionsIndex = this.tableHeaders.findIndex((header) => header.field === 'actions');
+      this.tableHeaders = [
+        ...this.tableHeaders.slice(0, actionsIndex),
+        {header: this.translateService.stream('Login method'), field: 'centralLogin', sortable: false},
+        ...this.tableHeaders.slice(actionsIndex),
+      ];
+    });
   }
 
   getUserInfoList() {

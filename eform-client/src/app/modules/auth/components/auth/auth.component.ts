@@ -83,6 +83,7 @@ export class AuthComponent implements OnInit {
       if (data && data.success) {
         this.loginPageSettings = this.settingsService.loginPageSettingsModel =
           data.model;
+        this.settingsService.loginPageSettingsLoaded$.next(data.model);
         if (
           this.loginPageSettings.imageLink &&
           this.loginPageSettings.imageLinkVisible

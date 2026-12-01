@@ -1,0 +1,125 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Controllers;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
+using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
+using eFormAPI.Web.Integration.Tests.Identity;
+using Microsoft.Extensions.Options;
+using Microting.eFormApi.BasePn.Abstractions;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
+using NSubstitute;
+using NUnit.Framework;
+
+namespace eFormAPI.Web.Integration.Tests.Controllers;
+
+/// <summary>
+/// Forgot password in central login (spec 8.7): in Central mode a user with a
+/// "my.microting.com/central" link is sent to my.microting.com's reset flow; every other
+/// user, and every other mode, gets the tenant's own reset mail exactly as before.
+/// Real Identity store, so the link lookup is the production one.
+/// </summary>
+[TestFixture]
+public class AccountControllerForgotPasswordTests : DbTestFixture
+{
+    private IAccountService _accountService;
+    private ICentralIdentityClient _centralClient;
+
+    public override void DoSetup()
+    {
+        _accountService = Substitute.For<IAccountService>();
+        _accountService.ForgotPassword(Arg.Any<ForgotPasswordModel>())
+            .Returns(new OperationResult(true));
+        _centralClient = Substitute.For<ICentralIdentityClient>();
+    }
+
+    private AccountController Controller(IdentityTestHost host, string mode)
+    {
+        var identity = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
+        identity.CurrentValue.Returns(new IdentityModeOptions { Mode = mode });
+        return new AccountController(
+            _accountService,
+            Substitute.For<IEFormCoreService>(),
+            Substitute.For<IUserService>(),
+            host.UserManager,
+            Substitute.For<ILocalizationService>(),
+            identity,
+            _centralClient);
+    }
+
+    [Test]
+    public async Task ForgotPassword_CentralLinked_ForwardsToPortal()
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, Guid.NewGuid().ToString("N"));
+
+        var result = await Controller(host, "Central")
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _centralClient.Received(1).ForgotAsync(user.Email, Arg.Any<CancellationToken>());
+        await _accountService.DidNotReceive().ForgotPassword(Arg.Any<ForgotPasswordModel>());
+    }
+
+    [Test]
+    public async Task ForgotPassword_Local_UsesExistingMail()
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        // Linked, but the tenant is Local: the link must not change anything.
+        await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, Guid.NewGuid().ToString("N"));
+
+        var result = await Controller(host, "Local")
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _accountService.Received(1).ForgotPassword(Arg.Is<ForgotPasswordModel>(m => m.Email == user.Email));
+        await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+    }
+
+    [TestCase("Shadow")]
+    [TestCase("Central")]
+    public async Task ForgotPassword_UnlinkedUser_UsesExistingMail(string mode)
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        // A link of another provider is not a central account.
+        await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicroting, "4821");
+
+        await Controller(host, mode)
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
+        await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+    }
+
+    [Test]
+    public async Task ForgotPassword_ShadowLinked_UsesExistingMail()
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, Guid.NewGuid().ToString("N"));
+
+        await Controller(host, "Shadow")
+            .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
+
+        await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
+        await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+    }
+
+    [Test]
+    public async Task ForgotPassword_CentralUnknownEmail_UsesExistingService()
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var email = $"nobody-{Guid.NewGuid():N}@example.test";
+
+        await Controller(host, "Central")
+            .ForgotPassword(new ForgotPasswordModel { Email = email }, CancellationToken.None);
+
+        await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
+        await _centralClient.DidNotReceiveWithAnyArgs().ForgotAsync(default, default);
+    }
+}

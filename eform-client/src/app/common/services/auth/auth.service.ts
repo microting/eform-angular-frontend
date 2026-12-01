@@ -17,6 +17,7 @@ import {ChangePasswordAdminModel} from '../../models/user/change-password-admin.
 export let AuthMethods = {
   Login: 'api/auth/token',
   Delegated: 'api/auth/delegated',
+  Central: 'api/auth/central',
   RefreshToken: 'api/auth/token/refresh',
   Logout: 'api/auth/logout',
   Claims: 'api/auth/claims',
@@ -56,8 +57,17 @@ export class AuthService {
    * failures through so the landing page can show the refusal.
    */
   loginDelegated(assertion: string): Observable<AuthResponseModel> {
+    return this.loginWithAssertion(AuthMethods.Delegated, assertion);
+  }
+
+  /** The same exchange for a my.microting.com central-login assertion (spec 8.7). */
+  loginCentral(assertion: string): Observable<AuthResponseModel> {
+    return this.loginWithAssertion(AuthMethods.Central, assertion);
+  }
+
+  private loginWithAssertion(path: string, assertion: string): Observable<AuthResponseModel> {
     return this.apiBaseService
-      .postNoToast(AuthMethods.Delegated, {assertion})
+      .postNoToast(path, {assertion})
       .pipe(map((result) => (result?.success ? result.model : null)));
   }
 

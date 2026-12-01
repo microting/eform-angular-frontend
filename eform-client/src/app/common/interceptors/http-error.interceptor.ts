@@ -30,15 +30,15 @@ import {environment} from '../../../environments/environment';
 const SENTRY_IGNORED_STATUSES: readonly number[] = [0, 401, 403];
 
 /** Exact-path match (query/fragment/trailing slash ignored), so sibling paths never match. */
-function isDelegatedSignInUrl(url: string): boolean {
+function isAssertionSignInUrl(url: string): boolean {
   let path: string;
   try {
     path = new URL(url, 'http://localhost').pathname.replace(/\/+$/, '');
   } catch {
-    // An unparseable URL is simply not the delegated endpoint; the normal error handling proceeds.
+    // An unparseable URL is simply not an assertion endpoint; the normal error handling proceeds.
     return false;
   }
-  return path === `/${AuthMethods.Delegated}`;
+  return path === `/${AuthMethods.Delegated}` || path === `/${AuthMethods.Central}`;
 }
 
 /** The anonymous password checks the backend's login brake answers with 429 (LoginRateLimit). */
@@ -90,9 +90,9 @@ export class HttpErrorInterceptor implements HttpInterceptor {
   ): Observable<HttpEvent<any>> {
     return next.handle(request).pipe(
       catchError((error: HttpErrorResponse) => {
-        // A delegated sign-in assertion is single-use: a failure must reach the landing page
-        // untouched - no logout, no refresh, no automatic retry.
-        if (isDelegatedSignInUrl(request.url)) {
+        // A delegated or central sign-in assertion is single-use: a failure must reach the
+        // landing page untouched - no logout, no refresh, no automatic retry.
+        if (isAssertionSignInUrl(request.url)) {
           return throwError(() => error);
         }
         // The login brake: tell the user how long to wait. Never replay the request (each replay would be

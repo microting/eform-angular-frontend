@@ -42,6 +42,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Enums;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers.WritableOptions;
@@ -49,6 +50,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Hosting.Helpers;
+using Infrastructure.Models.CentralLogin;
 using Infrastructure.Models.Settings.Admin;
 using Infrastructure.Models.Settings.Initial;
 using Microting.eForm.Dto;
@@ -66,7 +68,8 @@ public class SettingsService(
     ILocalizationService localizationService,
     IDbOptions<ConnectionStringsSdk> connectionStringsSdk,
     BaseDbContext dbContext,
-    IDbOptions<EformTokenOptions> tokenOptions)
+    IDbOptions<EformTokenOptions> tokenOptions,
+    IOptionsMonitor<IdentityModeOptions> identityMode)
     : ISettingsService
 {
     public OperationResult ConnectionStringExist()
@@ -331,6 +334,13 @@ public class SettingsService(
                                string.IsNullOrEmpty(emailSettings.Value.SmtpPort.ToString()),
                 IsSendGridExists = !string.IsNullOrEmpty(emailSettings.Value.SendGridKey)
             };
+            // Shadow shows the button too, so pilots can try it before the tenant switches;
+            // the redirect only ever happens in Central.
+            var identity = identityMode.CurrentValue;
+            var mode = identity.ParsedMode;
+            model.CentralLogin = mode is IdentityMode.Shadow or IdentityMode.Central;
+            model.CentralMode = mode == IdentityMode.Central;
+            model.WebRedirect = model.CentralMode && identity.WebRedirect;
             return new OperationDataResult<LoginPageSettingsModel>(true, model);
         }
         catch (Exception e)

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, ReplaySubject } from 'rxjs';
 import {
   AdminSettingsModel,
   HeaderSettingsModel,
@@ -33,6 +33,8 @@ export class AppSettingsService {
   private apiBaseService = inject(ApiBaseService);
 
   loginPageSettingsModel: LoginPageSettingsModel = new LoginPageSettingsModel();
+  /** The login-page settings each time AuthComponent loads them, for a child that must act on them (WebRedirect). */
+  readonly loginPageSettingsLoaded$ = new ReplaySubject<LoginPageSettingsModel>(1);
 
   updateConnectionString(model: SettingsModel): Observable<OperationResult> {
     return this.apiBaseService.post<SettingsModel>(

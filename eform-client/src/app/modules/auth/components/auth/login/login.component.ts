@@ -1,12 +1,12 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormControl, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import {Router, RouterLink} from '@angular/router';
+import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
   GoogleAuthenticatorModel,
   LoginRequestModel,
 } from 'src/app/common/models';
 import {AuthStateService} from 'src/app/common/store';
-import {filter} from 'rxjs/operators';
+import {filter, withLatestFrom} from 'rxjs/operators';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {Subscription, take} from 'rxjs';
 import {TitleService, GoogleAuthService, AppSettingsService} from 'src/app/common/services';
@@ -15,15 +15,17 @@ import {Store} from '@ngrx/store';
 import {selectAuthIsAuth} from 'src/app/state';
 import {applicationLanguages} from "src/app/common/const";
 import { NgIf } from '@angular/common';
+import { MatIcon } from '@angular/material/icon';
 
 @AutoUnsubscribe()
 @Component({
     selector: 'app-login',
     templateUrl: './login.component.html',
-    imports: [ReactiveFormsModule, NgIf, RouterLink, TranslatePipe]
+    imports: [ReactiveFormsModule, NgIf, RouterLink, TranslatePipe, MatIcon]
 })
 export class LoginComponent implements OnInit, OnDestroy {
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private googleAuthService = inject(GoogleAuthService);
   private authStateService = inject(AuthStateService);
   private titleService = inject(TitleService);
@@ -32,8 +34,15 @@ export class LoginComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private settingsService = inject(AppSettingsService);
 
+  /** The tenant's SendGrid sends the reset mail; in Central mode my.microting.com does (linked users). */
   get showForgotPasswordLink(): boolean {
-    return !!this.settingsService.loginPageSettingsModel?.isSendGridExists;
+    const settings = this.settingsService.loginPageSettingsModel;
+    return !!settings?.isSendGridExists || !!settings?.centralMode;
+  }
+
+  /** The tenant is in Shadow or Central mode; `?local=1` (break-glass) shows the plain form. */
+  get showCentralLogin(): boolean {
+    return !this.localLogin && !!this.settingsService.loginPageSettingsModel?.centralLogin;
   }
 
   formLogin: FormGroup;
@@ -43,6 +52,9 @@ export class LoginComponent implements OnInit, OnDestroy {
   showAdminResetForm = false;
   error: string;
   isAuthAsyncSub$: Subscription;
+  webRedirectSub$: Subscription;
+  /** `?local=1`: the plain password form, never redirected (spec 8.7 break-glass). */
+  localLogin = false;
   private selectIsAuth$ = this.store.select(selectAuthIsAuth);
 
   login() {
@@ -97,8 +109,20 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.isAuthAsyncSub$ = this.selectIsAuth$.pipe(filter((isAuth: boolean) => isAuth === true)).subscribe(() => {
       this.router.navigate(['/']).then();
     });
+    this.localLogin = this.route.snapshot.queryParamMap.get('local') === '1';
+    if (!this.localLogin) {
+      // WebRedirect: in Central mode the login page goes straight to my.microting.com.
+      this.webRedirectSub$ = this.settingsService.loginPageSettingsLoaded$.pipe(
+        take(1),
+        withLatestFrom(this.selectIsAuth$),
+        filter(([settings, isAuth]) => !!settings?.webRedirect && !isAuth),
+      ).subscribe(() => {
+        this.router.navigate(['/auth/central/start']).then();
+      });
+    }
   }
 
   ngOnDestroy(): void {
+    this.webRedirectSub$?.unsubscribe();
   }
 }

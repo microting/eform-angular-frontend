@@ -27,7 +27,7 @@
     id="userInfoTable"
     [data]="userInfoModelList.entities"
     [columns]="tableHeaders"
-    [cellTemplate]="{id: idTpl, email: emailTpl, fullName: fullNameTpl, role: roleTpl, archiveManufacturer: archiveManufacturerTpl, timeRegistrationManufacturer: timeRegistrationManufacturerTpl, actions: actionsTpl}"
+    [cellTemplate]="{id: idTpl, email: emailTpl, fullName: fullNameTpl, role: roleTpl, archiveManufacturer: archiveManufacturerTpl, timeRegistrationManufacturer: timeRegistrationManufacturerTpl, centralLogin: centralLoginTpl, actions: actionsTpl}"
     [showPaginator]="true"
     [paginationTemplate]="paginatorTpl"
     [pageOnFront]="false"
@@ -113,6 +113,31 @@
     </div>
   </ng-template>
 
+
+  <ng-template #centralLoginTpl let-row let-i="index">
+    <div class="d-flex flex-row align-items-center gap-4" id="userAdministrationLogin-{{i}}">
+      @if (centralLoginStatus?.get(row.id); as login) {
+        @for (badge of login.badges; track badge.method) {
+          <span class="status-chip status-chip--neutral" [attr.data-method]="badge.method"
+                [matTooltip]="badge.label | translate">
+            @if (badge.icon) {
+              <mat-icon>{{ badge.icon }}</mat-icon>
+            } @else {
+              {{ badge.letter }}
+            }
+          </span>
+        } @empty {
+          <span class="status-chip status-chip--afventer">{{ 'Invited, not logged in' | translate }}</span>
+        }
+        @if (login.twoFactorEnabled) {
+          <span class="status-chip status-chip--info" [matTooltip]="'Two-factor authentication on' | translate">2FA</span>
+        }
+        @if (login.locked) {
+          <span class="status-chip status-chip--inaktiv">{{ 'Locked' | translate }}</span>
+        }
+      }
+    </div>
+  </ng-template>
 
   <ng-template #paginatorTpl>
     <eform-pagination

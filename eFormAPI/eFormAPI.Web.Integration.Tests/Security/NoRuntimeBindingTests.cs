@@ -560,6 +560,11 @@ public class NoRuntimeBindingSourceTests
     // creates a link or a user and never sets a credential; the password login path is
     // untouched by it.
     //
+    // AccountController reads the "my.microting.com/central" link (GetLoginsAsync) in
+    // ForgotPassword only to decide whether the reset mail comes from my.microting.com
+    // (Central mode, linked user) or from the tenant as before. It sends a mail; it never
+    // authenticates anyone or sets a credential.
+    //
     // The login-path guarantee is carried by the CI fence (AuthService, UserService and
     // ClaimsTransformer byte-pinned and grep-clean) and by the login-path test below.
     [Test]
@@ -574,7 +579,8 @@ public class NoRuntimeBindingSourceTests
             Path.Combine("Hosting", "Security", "CentralAwareSignInManager.cs"),
             Path.Combine("Hosting", "CentralLogin", "CentralUserSyncInterceptor.cs"),
             Path.Combine("Services", "CentralLogin", "CentralMirrorService.cs"),
-            Path.Combine("Services", "CentralLogin", "CentralSignInService.cs")
+            Path.Combine("Services", "CentralLogin", "CentralSignInService.cs"),
+            Path.Combine("Controllers", "AccountController.cs")
         };
 
         var callers = new List<string>();
