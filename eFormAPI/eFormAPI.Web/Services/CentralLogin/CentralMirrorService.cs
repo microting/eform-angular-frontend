@@ -60,6 +60,16 @@ public sealed class CentralMirrorService(
             return Refused(payload.TenantUserId);
         }
 
+        // A user name another tenant user already holds is refused like every other mirror refusal.
+        if (payload.UserName != null)
+        {
+            var holder = await userManager.FindByNameAsync(payload.UserName);
+            if (holder != null && holder.Id != user.Id)
+            {
+                return Refused(payload.TenantUserId);
+            }
+        }
+
         Apply(user, payload);
         IdentityResult result;
         using (CentralMirrorScope.Enter())
@@ -118,6 +128,11 @@ public sealed class CentralMirrorService(
         if (payload.Email != null)
         {
             user.Email = payload.Email;
+        }
+        if (payload.UserName != null)
+        {
+            // UserManager.UpdateAsync refreshes NormalizedUserName (and re-validates uniqueness).
+            user.UserName = payload.UserName;
         }
         if (payload.PhoneNumber != null)
         {

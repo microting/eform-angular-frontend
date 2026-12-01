@@ -577,6 +577,81 @@ public class CentralUserSyncTests : DbTestFixture
         Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
     }
 
+    [Test]
+    public async Task Mirror_UserName_IsApplied_AndNormalized()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var newName = UniqueEmail();
+        var payload = Mirror(user.Id, accountId);
+        payload.Email = newName;
+        payload.UserName = newName;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        await using var scope = _provider.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<BaseDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == user.Id)
+            .Select(u => new { u.UserName, u.NormalizedUserName }).SingleAsync();
+        Assert.That(stored.UserName, Is.EqualTo(newName));
+        Assert.That(stored.NormalizedUserName, Is.EqualTo(newName.ToUpperInvariant()));
+        Assert.That(await UserManager.FindByNameAsync(newName), Is.Not.Null);
+        Assert.That(Synced, Is.Empty, "a mirror from central is not pushed back to central");
+    }
+
+    [Test]
+    public async Task Mirror_UserNameTakenByAnotherUser_Refused()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        var other = await CreateUserAsync();
+        _mode.Mode = "Central";
+        var before = await StoredAsync(user.Id);
+        var payload = Mirror(user.Id, accountId);
+        payload.UserName = other.UserName;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Mirror_UserNameTakenByAnotherUser_DifferentCase_Refused()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        var other = await CreateUserAsync();
+        _mode.Mode = "Central";
+        var before = await StoredAsync(user.Id);
+        var payload = Mirror(user.Id, accountId);
+        payload.UserName = other.UserName.ToUpperInvariant();
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
+        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Mirror_WithoutUserName_LeavesUserNameUnchanged()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var originalName = user.UserName;
+        var payload = Mirror(user.Id, accountId);
+        payload.Email = UniqueEmail();
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        await using var scope = _provider.CreateAsyncScope();
+        var name = await scope.ServiceProvider.GetRequiredService<BaseDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == user.Id).Select(u => u.UserName).SingleAsync();
+        Assert.That(name, Is.EqualTo(originalName));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task Mirror_TwoFactor_SetsBothFlags(bool on)

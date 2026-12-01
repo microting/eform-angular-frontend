@@ -91,6 +91,8 @@ public sealed class CentralMirrorPayload
     public string? PasswordHash { get; set; }
     public string? SecurityStamp { get; set; }
     public string? Email { get; set; }
+    /// <summary>Sent only when the user name should follow the email (app login looks users up by user name).</summary>
+    public string? UserName { get; set; }
     public string? PhoneNumber { get; set; }
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
