@@ -43,14 +43,14 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
         _log = new RecordingLogger<AccountController>();
     }
 
-    private AccountController Controller(IdentityTestHost host, string mode)
+    private AccountController Controller(IdentityTestHost host, string mode, IUserService userService = null)
     {
         var identity = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
         identity.CurrentValue.Returns(new IdentityModeOptions { Mode = mode });
         return new AccountController(
             _accountService,
             Substitute.For<IEFormCoreService>(),
-            Substitute.For<IUserService>(),
+            userService ?? Substitute.For<IUserService>(),
             host.UserManager,
             Substitute.For<ILocalizationService>(),
             identity,
@@ -183,5 +183,27 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
             .ForgotPassword(new ForgotPasswordModel { Email = user.Email }, CancellationToken.None);
 
         await _accountService.Received(1).ForgotPassword(Arg.Any<ForgotPasswordModel>());
+    }
+
+    [TestCase("Local", true, false)]
+    [TestCase("Shadow", true, true)]
+    [TestCase("Central", true, true)]
+    [TestCase("Central", false, false)]
+    public async Task CentralLoginLink_IsTrueOnlyForALinkedUser_InShadowOrCentral(string mode, bool linked, bool expected)
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        if (linked)
+        {
+            await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, Guid.NewGuid().ToString("N"));
+        }
+
+        var userService = Substitute.For<IUserService>();
+        userService.GetCurrentUserAsync().Returns(user);
+
+        var result = await Controller(host, mode, userService).HasCentralLoginLink();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Model, Is.EqualTo(expected));
     }
 }

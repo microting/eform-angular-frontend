@@ -32,3 +32,13 @@ export function centralLoginUrl(customerNo: string, state: string): string {
   return `${PORTAL_BASE_URL}${CENTRAL_LOGIN_PATH}`
     + `?customerNo=${encodeURIComponent(customerNo)}&state=${encodeURIComponent(state)}`;
 }
+
+/**
+ * The portal's "Login-metoder" page (the profile route of the my-microting plugin's central area). It uses the
+ * central account session of the portal, not this tenant's, so no state or customer number travels with it.
+ */
+export const CENTRAL_PROFILE_PATH = '/p/my-microting-pn/central/profile';
+
+export function centralProfileUrl(): string {
+  return `${PORTAL_BASE_URL}${CENTRAL_PROFILE_PATH}`;
+}

@@ -7,7 +7,7 @@ namespace eFormAPI.Web.Abstractions;
 
 /// <summary>
 /// Client for the portal's central-identity endpoints. Never throws for network or
-/// configuration problems, and caller cancellation also maps to the same values: every failure maps to Unreachable / null.
+/// configuration problems, and caller cancellation also maps to the same values: every failure maps to Unreachable / null / an unanswered result.
 /// </summary>
 public interface ICentralIdentityClient
 {
@@ -16,8 +16,11 @@ public interface ICentralIdentityClient
     /// <summary>POST /sync. Unreachable only when my.microting.com did not answer; a refusal is NotAccepted.</summary>
     Task<CentralSyncOutcome> SyncAsync(CentralSyncPayload payload, CancellationToken ct);
 
-    /// <summary>POST /accounts. The account id, or null on any failure (409 duplicate_email and 422 included).</summary>
-    Task<string?> CreateAccountAsync(CentralCreateAccountPayload payload, CancellationToken ct);
+    /// <summary>
+    /// POST /accounts. The account id is null on any failure (409 duplicate_email and 422 included);
+    /// <c>Answered</c> tells a refusal from silence.
+    /// </summary>
+    Task<CentralCreateAccountResult> CreateAccountAsync(CentralCreateAccountPayload payload, CancellationToken ct);
 
     Task ForgotAsync(string identifier, CancellationToken ct);
 

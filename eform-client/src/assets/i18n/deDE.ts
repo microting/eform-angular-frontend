@@ -450,6 +450,7 @@ export const deDE = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Fehler melden',
+  'Login methods': 'Anmeldemethoden',
   'Page not found': 'Seite nicht gefunden',
   'No page exists at this address': 'Unter dieser Adresse gibt es keine Seite',
   'Go to the start page': 'Zur Startseite',

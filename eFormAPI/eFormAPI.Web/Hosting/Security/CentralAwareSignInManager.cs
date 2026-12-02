@@ -45,8 +45,30 @@ public class CentralAwareSignInManager(
     : SignInManager<EformUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes,
         confirmation)
 {
+    /// <summary>
+    /// Sent by the login page's HTTP interceptor on the password endpoints while the page was opened with
+    /// <c>?local=1</c> (spec §8.7). Only a signal for the audit log below: it grants nothing and changes no decision.
+    /// </summary>
+    public static readonly string LocalLoginHeader = "X-Local-Login";
+
     public override async Task<SignInResult> CheckPasswordSignInAsync(EformUser user, string password,
         bool lockoutOnFailure)
+    {
+        var result = await CheckPasswordCoreAsync(user, password, lockoutOnFailure);
+        if (result.Succeeded && identityMode.CurrentValue.ParsedMode == IdentityMode.Central && UsedLocalEscapeHatch())
+        {
+            // §8.7 audit: the break-glass form bypasses the portal redirect, so its use must be visible. Id only.
+            Logger.LogWarning("Central mode sign-in through the local escape hatch (?local=1) for user {UserId}",
+                user.Id);
+        }
+
+        return result;
+    }
+
+    private bool UsedLocalEscapeHatch()
+        => contextAccessor.HttpContext?.Request.Headers[LocalLoginHeader].ToString() == "1";
+
+    private async Task<SignInResult> CheckPasswordCoreAsync(EformUser user, string password, bool lockoutOnFailure)
     {
         var mode = identityMode.CurrentValue.ParsedMode;
         if (mode == IdentityMode.Local)

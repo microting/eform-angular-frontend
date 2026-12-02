@@ -450,6 +450,7 @@ export const bgBG = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Докладвай за грешка',
+  'Login methods': 'Login methods',
   'Page not found': 'Страницата не е намерена',
   'No page exists at this address': 'На този адрес няма страница',
   'Go to the start page': 'Към началната страница',

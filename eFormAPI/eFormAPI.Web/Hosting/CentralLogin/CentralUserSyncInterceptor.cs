@@ -41,8 +41,8 @@ namespace eFormAPI.Web.Hosting.CentralLogin;
 /// stamp for, by the stale answer at the next login (§13.6: the local hash decides and is pushed
 /// again). An account that was not created is retried on the user's next change or by the
 /// nightly import; the import never overwrites a central copy, so it heals no stale one. After
-/// the first unanswered call, the remaining users of that save are skipped (logged by id)
-/// rather than each waiting out the timeout. Nothing happens while
+/// the first unanswered call (a refused account, 409 or 422, is an answer), the remaining users of that
+/// save are skipped (logged by id) rather than each waiting out the timeout. Nothing happens while
 /// <see cref="CentralMirrorScope"/> is active, so a mirror from central is not echoed back.
 ///
 /// A save inside an explicit transaction is skipped (its "after the save" is not after the
@@ -210,7 +210,7 @@ public sealed class CentralUserSyncInterceptor(
         }
     }
 
-    /// <returns>False when my.microting.com did not answer, or did not create the account.</returns>
+    /// <returns>False when my.microting.com did not answer; a refused account (409, 422) still counts as an answer.</returns>
     private async Task<bool> PushUserAsync(DbContext savingContext, Captured captured)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -251,11 +251,13 @@ public sealed class CentralUserSyncInterceptor(
             return true;
         }
 
-        var createdAccountId = await client.CreateAccountAsync(CreateAccountPayload(user), CancellationToken.None);
+        var created = await client.CreateAccountAsync(CreateAccountPayload(user), CancellationToken.None);
+        var createdAccountId = created.AccountId;
         if (string.IsNullOrWhiteSpace(createdAccountId))
         {
             logger.LogWarning("Central account for user {UserId} was not created; retried on the next change", user.Id);
-            return false;
+            // A refusal (409, 422) concerns this user only: the rest of the save still goes through.
+            return created.Answered;
         }
 
         var linked = await userManager.AddLoginAsync(user, new UserLoginInfo(

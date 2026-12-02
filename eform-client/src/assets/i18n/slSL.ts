@@ -450,6 +450,7 @@ export const slSL = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Prijavi napako',
+  'Login methods': 'Login methods',
   'Page not found': 'Strani ni mogoče najti',
   'No page exists at this address': 'Na tem naslovu ni strani',
   'Go to the start page': 'Pojdi na začetno stran',

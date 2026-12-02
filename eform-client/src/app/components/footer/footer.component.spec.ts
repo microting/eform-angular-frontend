@@ -8,17 +8,17 @@ import {MatMenuTrigger} from '@angular/material/menu';
 import {OverlayContainer} from '@angular/cdk/overlay';
 import {Store} from '@ngrx/store';
 import {TranslateModule} from '@ngx-translate/core';
-import {of} from 'rxjs';
+import {of, throwError} from 'rxjs';
 import {FooterComponent} from './footer.component';
 import {selectAuthIsAdmin} from 'src/app/state';
-import {SentryFeedbackService} from 'src/app/common/services';
+import {SentryFeedbackService, UserSettingsService} from 'src/app/common/services';
 
 describe('FooterComponent - "Report a bug" menu item', () => {
   let fixture: ComponentFixture<FooterComponent>;
   let overlayElement: HTMLElement;
   let sentryFeedbackService: {isEnabled: boolean; openForm: Mock};
 
-  const setup = (isAdmin: boolean, sentryEnabled: boolean) => {
+  const setup = (isAdmin: boolean, sentryEnabled: boolean, centralLink: unknown = of({success: true, model: false})) => {
     sentryFeedbackService = {isEnabled: sentryEnabled, openForm: vi.fn().mockResolvedValue(undefined)};
     const store = {
       select: vi.fn((selector: unknown) => of(selector === selectAuthIsAdmin ? isAdmin : [])),
@@ -30,6 +30,7 @@ describe('FooterComponent - "Report a bug" menu item', () => {
         provideRouter([]),
         {provide: Store, useValue: store},
         {provide: SentryFeedbackService, useValue: sentryFeedbackService},
+        {provide: UserSettingsService, useValue: {getCentralLoginLink: () => centralLink}},
       ],
     });
 
@@ -74,5 +75,30 @@ describe('FooterComponent - "Report a bug" menu item', () => {
     reportBugItem()!.click();
 
     expect(sentryFeedbackService.openForm).toHaveBeenCalledTimes(1);
+  });
+
+  describe('"Login methods" menu item', () => {
+    const loginMethodsItem = () => overlayElement.querySelector<HTMLAnchorElement>('#central-profile-link');
+
+    it('opens the portal profile page in a new tab for a user with a central account', () => {
+      setup(false, false, of({success: true, model: true}));
+
+      expect(loginMethodsItem()).not.toBeNull();
+      expect(loginMethodsItem()!.getAttribute('href')).toBe('https://my.microting.com/p/my-microting-pn/central/profile');
+      expect(loginMethodsItem()!.getAttribute('target')).toBe('_blank');
+      expect(loginMethodsItem()!.getAttribute('rel')).toContain('noopener');
+    });
+
+    it('is hidden when the user has no central account (or the tenant is Local)', () => {
+      setup(false, false, of({success: true, model: false}));
+
+      expect(loginMethodsItem()).toBeNull();
+    });
+
+    it('is hidden when the lookup fails', () => {
+      setup(false, false, throwError(() => new Error('down')));
+
+      expect(loginMethodsItem()).toBeNull();
+    });
   });
 });

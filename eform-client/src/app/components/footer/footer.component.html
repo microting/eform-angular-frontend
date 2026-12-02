@@ -29,6 +29,15 @@
         </a>
       </ng-container>
     </ng-container>
+    <a mat-menu-item
+       *ngIf="showCentralProfile$ | async"
+       id="central-profile-link"
+       [href]="centralProfileUrl"
+       target="_blank"
+       rel="noopener noreferrer"
+    >
+      {{ 'Login methods' | translate }}
+    </a>
     <ng-container *ngIf="showReportBug$ | async">
       <button type="button"
               class="profile-menu-action"

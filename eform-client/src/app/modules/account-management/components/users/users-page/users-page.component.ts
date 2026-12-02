@@ -16,7 +16,7 @@ import {AuthStateService} from 'src/app/common/store';
 import {Sort} from '@angular/material/sort';
 import { MtxGridColumn, MtxGrid } from '@ng-matero/extensions/grid';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
-import {Subscription, filter, switchMap, take} from 'rxjs';
+import {Subscription, filter, of, switchMap, take} from 'rxjs';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import {MatDialog} from '@angular/material/dialog';
 import {Overlay} from '@angular/cdk/overlay';
@@ -204,8 +204,13 @@ export class UsersPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.centralLoginStatusSub$?.unsubscribe();
-    this.centralLoginStatusSub$ = this.adminService.getCentralLoginStatus(ids).subscribe((result) => {
+    this.centralLoginStatusSub$ = this.adminService.getCentralLoginStatus(ids).pipe(
+      // A failed request (HTTP error) is the same as an unavailable portal: no statuses.
+      catchError(() => of(null)),
+    ).subscribe((result) => {
       if (!result?.success || !result.model) {
+        // Never show the statuses of an earlier page or load next to this page's users.
+        this.centralLoginStatus = null;
         return;
       }
       this.centralLoginStatus = new Map(result.model.map((status) => [

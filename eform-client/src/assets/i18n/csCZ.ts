@@ -450,6 +450,7 @@ export const csCZ = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Nahlásit chybu',
+  'Login methods': 'Login methods',
   'Page not found': 'Stránka nebyla nalezena',
   'No page exists at this address': 'Na této adrese žádná stránka neexistuje',
   'Go to the start page': 'Přejít na úvodní stránku',

@@ -450,6 +450,7 @@ export const ptBR = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Relatar um erro',
+  'Login methods': 'Métodos de login',
   'Page not found': 'Página não encontrada',
   'No page exists at this address': 'Não existe nenhuma página neste endereço',
   'Go to the start page': 'Ir para a página inicial',

@@ -82,6 +82,25 @@ public class AccountController(
         return accountService.GetUserSettings();
     }
 
+    // GET api/account/central-login-link
+    // True in Shadow or Central mode for a user with a my.microting.com central account: the user menu
+    // then offers "Login methods". Reads the link only to choose that menu entry; it grants nothing.
+    [HttpGet]
+    [Route("api/account/central-login-link")]
+    public async Task<OperationDataResult<bool>> HasCentralLoginLink()
+    {
+        if (identityMode.CurrentValue.ParsedMode == IdentityMode.Local)
+        {
+            return new OperationDataResult<bool>(true, false);
+        }
+
+        var user = await userService.GetCurrentUserAsync();
+        var linked = user != null
+                     && (await userManager.GetLoginsAsync(user))
+                     .Any(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral);
+        return new OperationDataResult<bool>(true, linked);
+    }
+
     // POST api/account/user-settings
     [HttpPost]
     [Route("api/account/user-settings")]

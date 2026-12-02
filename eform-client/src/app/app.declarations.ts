@@ -52,6 +52,7 @@ import {
   HttpErrorInterceptor,
   JwtInterceptor,
   LoaderInterceptor,
+  LocalLoginInterceptor,
   UserClaimsInterceptor,
 } from 'src/app/common/interceptors';
 import {GALLERY_CONFIG} from 'ng-gallery';
@@ -121,6 +122,7 @@ export let providers = [
   {provide: HTTP_INTERCEPTORS, useClass: DateInterceptor, multi: true},
   {provide: HTTP_INTERCEPTORS, useClass: LoaderInterceptor, multi: true},
   {provide: HTTP_INTERCEPTORS, useClass: UserClaimsInterceptor, multi: true},
+  {provide: HTTP_INTERCEPTORS, useClass: LocalLoginInterceptor, multi: true},
   {
     provide: GALLERY_CONFIG,
     useValue: {

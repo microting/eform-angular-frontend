@@ -254,6 +254,65 @@ public sealed class CentralAwareSignInManagerTests : DbTestFixture, IDisposable
         Assert.That(_metrics.Count("central_login_shadow"), Is.EqualTo(0));
     }
 
+    private void RequestWith(string localLoginHeader)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if (localLoginHeader != null)
+        {
+            context.Request.Headers[CentralAwareSignInManager.LocalLoginHeader] = localLoginHeader;
+        }
+
+        _host.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>().HttpContext = context;
+    }
+
+    [Test]
+    public async Task Central_LocalEscapeHatch_IsAuditedAtWarning_ByUserIdOnly()
+    {
+        _mode.Mode = "Central";
+        var (user, _) = await CreateLinkedUserAsync();
+        CentralAnswers(CentralVerifyOutcome.Unreachable);
+        RequestWith("1");
+
+        var result = await SignInManager.CheckPasswordSignInAsync(user, RightPhrase, true);
+
+        Assert.That(result.Succeeded, Is.True);
+        var audit = _log.At(LogLevel.Warning).Where(m => m.Contains("local escape hatch")).ToList();
+        Assert.That(audit, Has.Count.EqualTo(1));
+        Assert.That(audit[0], Does.Contain($"user {user.Id}").And.Contain("?local=1"));
+        Assert.That(audit[0], Does.Not.Contain(user.Email).And.Not.Contain(user.FirstName));
+    }
+
+    [TestCase("Central", null)]
+    [TestCase("Central", "0")]
+    [TestCase("Shadow", "1")]
+    [TestCase("Local", "1")]
+    public async Task LocalEscapeHatch_NotAudited_WithoutHeaderOrOutsideCentral(string mode, string header)
+    {
+        _mode.Mode = mode;
+        var (user, _) = await CreateLinkedUserAsync();
+        CentralAnswers(CentralVerifyOutcome.Unreachable);
+        RequestWith(header);
+
+        var result = await SignInManager.CheckPasswordSignInAsync(user, RightPhrase, true);
+
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(_log.At(LogLevel.Warning).Where(m => m.Contains("local escape hatch")), Is.Empty);
+    }
+
+    [Test]
+    public async Task Central_LocalEscapeHatch_FailedPassword_IsNotAudited()
+    {
+        _mode.Mode = "Central";
+        var (user, _) = await CreateLinkedUserAsync();
+        CentralAnswers(CentralVerifyOutcome.Invalid);
+        RequestWith("1");
+
+        var result = await SignInManager.CheckPasswordSignInAsync(user, WrongPhrase, true);
+
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(_log.At(LogLevel.Warning).Where(m => m.Contains("local escape hatch")), Is.Empty);
+    }
+
     [Test]
     public async Task Central_Ok_Succeeds_EvenIfLocalHashDiffers()
     {

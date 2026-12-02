@@ -37,6 +37,12 @@ public sealed class CentralMirrorService(
     /// <summary>The one refusal, whatever the cause.</summary>
     public static readonly string RefusedMessage = "CentralMirrorRefused";
 
+    /// <summary>
+    /// The success message when everything was applied except a user name another tenant user holds.
+    /// The portal reads only <c>success</c>, so the message is informational.
+    /// </summary>
+    public static readonly string UserNameKeptMessage = "CentralMirrorUserNameKept";
+
     public async Task<OperationResult> ApplyMirrorAsync(CentralMirrorPayload payload)
     {
         // Id 1 is the installation's own first admin: it has no central account, and
@@ -60,17 +66,23 @@ public sealed class CentralMirrorService(
             return Refused(payload.TenantUserId);
         }
 
-        // A user name another tenant user already holds is refused like every other mirror refusal.
-        if (payload.UserName != null)
+        // A user name another tenant user already holds is not applied (the old one is kept); the rest is.
+        // Refusing it all would only be undone by the next sync, which pushes the tenant's values back.
+        var userNameToApply = payload.UserName;
+        if (userNameToApply != null)
         {
-            var holder = await userManager.FindByNameAsync(payload.UserName);
+            var holder = await userManager.FindByNameAsync(userNameToApply);
             if (holder != null && holder.Id != user.Id)
             {
-                return Refused(payload.TenantUserId);
+                userNameToApply = null;
+                logger.LogWarning(
+                    "Central mirror for user {UserId}: user name kept, another user {HolderId} already holds the new one",
+                    user.Id, holder.Id);
             }
         }
 
-        Apply(user, payload);
+        var userNameKept = payload.UserName != null && userNameToApply == null;
+        Apply(user, payload, userNameToApply);
         IdentityResult result;
         using (CentralMirrorScope.Enter())
         {
@@ -85,7 +97,7 @@ public sealed class CentralMirrorService(
         }
 
         logger.LogInformation("Central mirror applied to user {UserId}", user.Id);
-        return new OperationResult(true);
+        return userNameKept ? new OperationResult(true, UserNameKeptMessage) : new OperationResult(true);
     }
 
     public async Task<OperationDataResult<List<CentralStatusItem>>> GetStatusAsync(int[]? tenantUserIds,
@@ -114,8 +126,8 @@ public sealed class CentralMirrorService(
             : new OperationDataResult<List<CentralStatusItem>>(true, status.ToList());
     }
 
-    /// <summary>Provided fields only; null leaves the tenant's value as it is.</summary>
-    private static void Apply(EformUser user, CentralMirrorPayload payload)
+    /// <summary>Provided fields only; null leaves the tenant's value as it is. <paramref name="userName"/> replaces the payload's (null: keep).</summary>
+    private static void Apply(EformUser user, CentralMirrorPayload payload, string? userName)
     {
         if (payload.PasswordHash != null)
         {
@@ -129,10 +141,10 @@ public sealed class CentralMirrorService(
         {
             user.Email = payload.Email;
         }
-        if (payload.UserName != null)
+        if (userName != null)
         {
             // UserManager.UpdateAsync refreshes NormalizedUserName (and re-validates uniqueness).
-            user.UserName = payload.UserName;
+            user.UserName = userName;
         }
         if (payload.PhoneNumber != null)
         {

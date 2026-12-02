@@ -450,6 +450,7 @@ export const ptPT = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Comunicar um erro',
+  'Login methods': 'Métodos de início de sessão',
   'Page not found': 'Página não encontrada',
   'No page exists at this address': 'Não existe nenhuma página neste endereço',
   'Go to the start page': 'Ir para a página inicial',

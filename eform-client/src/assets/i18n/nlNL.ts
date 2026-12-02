@@ -449,6 +449,7 @@ export const nlNL = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Een fout melden',
+  'Login methods': 'Inlogmethoden',
   'Page not found': 'Pagina niet gevonden',
   'No page exists at this address': 'Op dit adres bestaat geen pagina',
   'Go to the start page': 'Naar de startpagina',
