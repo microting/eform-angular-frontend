@@ -1,17 +1,21 @@
 import { Component, EventEmitter, OnDestroy, OnInit, Output, inject } from '@angular/core';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
-import {Observable, Subscription} from 'rxjs';
+import {Observable, Subscription, combineLatest, of} from 'rxjs';
 import { MatTreeNestedDataSource, MatTree, MatTreeNodeDef, MatTreeNode, MatTreeNodePadding, MatNestedTreeNode, MatTreeNodeToggle, MatTreeNodeOutlet } from '@angular/material/tree';
 import {NestedTreeControl} from '@angular/cdk/tree';
 import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import {filter, map} from 'rxjs/operators';
+import {distinctUntilChanged, filter, map} from 'rxjs/operators';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {Store} from '@ngrx/store';
 import {selectAuthIsAuth, selectCurrentUserClaims, leftAppMenus, loadAppMenu} from 'src/app/state';
 import {linkPath, snakeToCamel} from 'src/app/common/helpers';
+import {UserClaimsModel} from 'src/app/common/models';
 import { NgIf, AsyncPipe } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatAccordion, MatExpansionPanel, MatExpansionPanelHeader } from '@angular/material/expansion';
+import {MatBadge} from '@angular/material/badge';
+import {MenuBadgeService, badgePath, visibleBadgePaths} from './menu-badge.service';
 
 interface MenuNode {
   name: string;
@@ -22,6 +26,7 @@ interface MenuNode {
   isInternalLink: boolean;
   guards: Array<string>;
   icon?: string;
+  badgeUrl?: string;
 }
 
 // The home path is a prefix of every path, so the home link must match the whole path.
@@ -33,7 +38,7 @@ const PREFIX_MATCH = {exact: false};
     selector: 'app-navigation',
     templateUrl: './navigation.component.html',
     styleUrls: ['./navigation.component.scss'],
-    imports: [NgIf, MatTree, MatTreeNodeDef, MatTreeNode, MatTreeNodePadding, MatButton, RouterLink, RouterLinkActive, MatIcon, MatNestedTreeNode, MatAccordion, MatExpansionPanel, MatExpansionPanelHeader, MatTreeNodeToggle, MatTreeNodeOutlet, AsyncPipe]
+    imports: [NgIf, MatTree, MatTreeNodeDef, MatTreeNode, MatTreeNodePadding, MatButton, RouterLink, RouterLinkActive, MatIcon, MatNestedTreeNode, MatAccordion, MatExpansionPanel, MatExpansionPanelHeader, MatTreeNodeToggle, MatTreeNodeOutlet, AsyncPipe, MatBadge]
 })
 export class NavigationComponent implements OnInit, OnDestroy {
   router = inject(Router);
@@ -51,6 +56,15 @@ export class NavigationComponent implements OnInit, OnDestroy {
   public allAppMenus$ = this.authStore.select(leftAppMenus);
   private selectAuthIsAuth$ = this.authStore.select(selectAuthIsAuth);
   private selectCurrentUserClaims$ = this.authStore.select(selectCurrentUserClaims);
+  private menuBadgeService = inject(MenuBadgeService);
+
+  /** Badge counts by path for the items the user can see; a path is absent when it shows no badge. */
+  badgeCounts = toSignal(this.menuBadgeService.counts(
+    combineLatest([this.allAppMenus$, this.selectCurrentUserClaims$]).pipe(
+      map(([menu, claims]) => visibleBadgePaths(menu, guards => NavigationComponent.passesGuards(claims, guards))),
+      distinctUntilChanged((a, b) => a.join() === b.join()),
+    ),
+  ), {initialValue: {} as Record<string, number>});
 
   ngOnDestroy() {
   }
@@ -67,18 +81,25 @@ export class NavigationComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** An item is visible when it has no guard or the user holds one of its claims. */
+  private static passesGuards(claims: UserClaimsModel, guards: string[]): boolean {
+    return guards.length === 0 || guards.some(guard => !!claims?.[snakeToCamel(guard)]);
+  }
+
   checkGuards(guards: string[]): Observable<boolean> {
     if (guards.length === 0) {
-      return new Observable<boolean>(x => x.next(true));
+      return of(true);
     }
-    return this.selectCurrentUserClaims$.pipe(map(x => {
-      for (const guard of guards) {
-        if (x[snakeToCamel(guard)]) {
-          return true;
-        }
-      }
-      return false;
-    }));
+    return this.selectCurrentUserClaims$.pipe(map(x => NavigationComponent.passesGuards(x, guards)));
+  }
+
+  /** The node's badge count, or null when it shows none. */
+  badgeCount(node: MenuNode): number | null {
+    const path = badgePath(node.badgeUrl);
+    if (!path) {
+      return null;
+    }
+    return this.badgeCounts()[path] ?? null;
   }
 
   activeMatch(node: MenuNode): IsActiveMatchOptions | {exact: boolean} {

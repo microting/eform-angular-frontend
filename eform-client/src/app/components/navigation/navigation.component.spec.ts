@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {NoopAnimationsModule} from '@angular/platform-browser/animations';
 import {provideRouter, Router} from '@angular/router';
+import {provideHttpClient} from '@angular/common/http';
+import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {Store} from '@ngrx/store';
 import {of} from 'rxjs';
 import {NavigationComponent} from './navigation.component';
@@ -27,7 +29,8 @@ describe('NavigationComponent', () => {
     };
     TestBed.configureTestingModule({
       imports: [NavigationComponent, NoopAnimationsModule],
-      providers: [provideRouter([{path: '**', children: []}]), {provide: Store, useValue: store}],
+      providers: [provideRouter([{path: '**', children: []}]), provideHttpClient(), provideHttpClientTesting(),
+        {provide: Store, useValue: store}],
     });
   };
   const render = () => {
@@ -55,6 +58,40 @@ describe('NavigationComponent', () => {
   it('still renders a dropdown that has no guards', () => {
     setup([dropdown('plain', [], [link('plain-child', [])])], {});
     expect(has('plain')).toBe(true);
+  });
+
+  describe('badge', () => {
+    const badgeText = (id: string) =>
+      fixture.nativeElement.querySelector(`#${id} .mat-badge-content`)?.textContent?.trim();
+    // The first count is fetched on a timer, so let it fire.
+    const tick = () => new Promise(resolve => setTimeout(resolve));
+    const renderWithLeadsCount = async (count: number) => {
+      setup([{...link('leads', []), badgeUrl: 'api/crm/leads/count'}, link('companies', [])], {});
+      await tick();
+      TestBed.inject(HttpTestingController).expectOne('/api/crm/leads/count').flush({success: true, model: {count}});
+      fixture.changeDetectorRef.markForCheck();
+      await fixture.whenStable();
+    };
+    const isBadgeHidden = (id: string) =>
+      fixture.nativeElement.querySelector(`#${id} .mat-badge`)?.classList.contains('mat-badge-hidden');
+
+    it('shows the count from the badge url on the item that declares it', async () => {
+      await renderWithLeadsCount(4);
+      expect(badgeText('leads')).toBe('4');
+      expect(isBadgeHidden('leads')).toBe(false);
+      expect(fixture.nativeElement.querySelector('#companies .mat-badge-content')).toBeNull();
+    });
+
+    it('hides the badge when the count is zero', async () => {
+      await renderWithLeadsCount(0);
+      expect(isBadgeHidden('leads')).toBe(true);
+    });
+
+    it('does not fetch the badge of an item the user cannot see', async () => {
+      setup([{...link('leads', ['crm_access']), badgeUrl: 'api/crm/leads/count'}], {});
+      await tick();
+      TestBed.inject(HttpTestingController).expectNone('/api/crm/leads/count');
+    });
   });
 
   describe('highlight', () => {

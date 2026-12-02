@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import {TestBed} from '@angular/core/testing';
 import {
+  HttpContext,
   HttpErrorResponse,
   HttpEvent,
   HttpHandler,
@@ -12,6 +13,7 @@ import {
 import {defer, Observable, of, throwError} from 'rxjs';
 import {ToastrService} from 'ngx-toastr';
 import {HttpErrorInterceptor, isLoginRateLimitedUrl, retryAfterSeconds} from './http-error.interceptor';
+import {SKIP_LOADER} from './loader-interceptor.service';
 import {TranslateService} from '@ngx-translate/core';
 import {AuthStateService} from 'src/app/common/store';
 import {LoaderService} from 'src/app/common/services';
@@ -397,6 +399,19 @@ describe('HttpErrorInterceptor', () => {
       expect(seen.completed).toBe(true);
       expect(loaderService.setLoading).toHaveBeenCalledTimes(5);
       expect(loaderService.setLoading).not.toHaveBeenCalledWith(false);
+      subscription.unsubscribe();
+    });
+
+    it('does not retry a background GET (SKIP_LOADER) and leaves the loader alone', () => {
+      const handler = new ScriptedHandler([() => httpError(503, url), () => okResponse()]);
+      const background = new HttpRequest('GET', url, {context: new HttpContext().set(SKIP_LOADER, true)});
+
+      const {seen, subscription} = subscribe(background, handler);
+      vi.advanceTimersByTime(10 * RETRY_DELAY_MS);
+
+      expect(handler.requests).toHaveLength(1);
+      expect(seen.errors).toHaveLength(1);
+      expect(loaderService.setLoading).not.toHaveBeenCalled();
       subscription.unsubscribe();
     });
 

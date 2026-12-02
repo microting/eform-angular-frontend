@@ -28,6 +28,7 @@ using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using eFormAPI.Web.Services;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Microting.eFormApi.BasePn;
 using Microting.eFormApi.BasePn.Abstractions;
 using eFormAPI.Web.Abstractions;
 using eFormAPI.Web.Abstractions.Security;
@@ -41,6 +42,8 @@ using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application.NavigationMenu;
 using MenuModel = eFormAPI.Web.Infrastructure.Models.Menu.MenuModel;
+using WebMenuItem = eFormAPI.Web.Infrastructure.Models.Menu.MenuItemModel;
+using PluginHeaderMenu = Microting.eFormApi.BasePn.Infrastructure.Models.Application.MenuModel;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Menu;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permissions;
@@ -269,6 +272,80 @@ namespace eFormAPI.Web.Integration.Tests.Services
                 DbContext.MenuTemplates.RemoveRange(DbContext.MenuTemplates.Where(x => x.Name.StartsWith("GuardUnionTest-")));
                 DbContext.SaveChanges();
             }
+        }
+
+        [Test]
+        public async Task GetCurrentUserMenu_PluginItemWithBadgeUrl_CarriesItAndOthersDoNot()
+        {
+            var plugin = Substitute.For<IEformPlugin>();
+            plugin.PluginId.Returns("badge-test-pn");
+            plugin.HeaderMenu(Arg.Any<IServiceProvider>())
+                .Returns(new PluginHeaderMenu());
+            plugin.GetNavigationMenu(Arg.Any<IServiceProvider>()).Returns(new List<PluginMenuItemModel>
+            {
+                new()
+                {
+                    E2EId = "BadgeTest-Dropdown",
+                    ChildItems = { new PluginMenuItemModel { E2EId = "BadgeTest-Leads", BadgeUrl = "api/badge-test/count" } }
+                }
+            });
+            var dropdown = AddItem("BadgeTest-Dropdown", null, null, 9200);
+            AddItem("BadgeTest-Leads", dropdown.Id, null, 1);
+            AddItem("BadgeTest-Other", dropdown.Id, null, 2);
+            var created = DbContext.MenuItems.Where(x => x.Name.StartsWith("BadgeTest-")).Select(x => x.Id).ToList();
+            Program.EnabledPlugins.Add(plugin);
+            try
+            {
+                _userService.Role.Returns(EformRole.Admin);
+                _userService.IsInRole(Arg.Any<string>()).Returns(ci => ci.Arg<string>() == EformRole.Admin);
+                _userService.GetCurrentUserLocale().Returns(LocaleNames.English);
+                _userService.GetCurrentUserAsync().Returns(new EformUser { Id = 987654 });
+                _claimsService.GetUserClaimsNames(Arg.Any<int>()).Returns(new List<string>());
+
+                var result = await _menuService.GetCurrentUserMenu();
+
+                Assert.That(result.Success, Is.True, result.Message);
+                var kept = result.Model.LeftMenu.Single(x => x.E2EId == "BadgeTest-Dropdown");
+                Assert.That(kept.BadgeUrl, Is.Null);
+                Assert.That(kept.MenuItems.Single(x => x.E2EId == "BadgeTest-Leads").BadgeUrl, Is.EqualTo("api/badge-test/count"));
+                Assert.That(kept.MenuItems.Single(x => x.E2EId == "BadgeTest-Other").BadgeUrl, Is.Null);
+            }
+            finally
+            {
+                Program.EnabledPlugins.Remove(plugin);
+                DbContext.MenuItemTranslations.RemoveRange(DbContext.MenuItemTranslations.Where(x => created.Contains(x.MenuItemId)));
+                DbContext.MenuItems.RemoveRange(DbContext.MenuItems.Where(x => created.Contains(x.Id)));
+                DbContext.SaveChanges();
+                DbContext.MenuTemplates.RemoveRange(DbContext.MenuTemplates.Where(x => x.Name.StartsWith("BadgeTest-")));
+                DbContext.SaveChanges();
+            }
+        }
+
+        [Test]
+        public void ApplyBadgeUrls_NoPluginDeclaresOne_LeavesEveryItemWithoutBadge()
+        {
+            var items = new List<WebMenuItem>
+            {
+                new() { E2EId = "leads", MenuItems = { new() { E2EId = "child" } } }
+            };
+
+            MenuService.ApplyBadgeUrls(items, new List<PluginMenuItemModel>
+            {
+                new() { E2EId = "leads" },
+                new() { E2EId = "child", BadgeUrl = " " }
+            });
+
+            Assert.That(items.SelectMany(x => x.MenuItems.Prepend(x)).Select(x => x.BadgeUrl), Is.All.Null);
+        }
+
+        [Test]
+        public void ApplyBadgeUrls_TopLevelPluginLink_GetsItsBadgeUrl()
+        {
+            var items = new List<WebMenuItem> { new() { E2EId = "leads" } };
+
+            MenuService.ApplyBadgeUrls(items, new List<PluginMenuItemModel> { new() { E2EId = "leads", BadgeUrl = "api/crm/count" } });
+
+            Assert.That(items[0].BadgeUrl, Is.EqualTo("api/crm/count"));
         }
     }
 }

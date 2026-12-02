@@ -342,6 +342,8 @@ public class MenuService(
                 item.Guards = DropdownGuards(item.MenuItems);
             }
 
+            ApplyBadgeUrls(menuItems, PluginNavigationMenus());
+
             var orderedRightMenu = RightMenuStorage.GetRightMenu().Select(x => new MenuItemModel
             {
                 Name = x.Translations.FirstOrDefault(y => y.LocaleName == currentLocale)?.Name ?? x.Name,
@@ -527,6 +529,55 @@ public class MenuService(
             }
         }
 
+    }
+
+    /// <summary>The enabled plugins' own menu declarations; a plugin that fails to give one is skipped.</summary>
+    private IEnumerable<PluginMenuItemModel> PluginNavigationMenus()
+    {
+        foreach (var plugin in Program.EnabledPlugins)
+        {
+            List<PluginMenuItemModel> pluginMenu;
+            try
+            {
+                pluginMenu = plugin.GetNavigationMenu(serviceProvider);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Could not read the navigation menu of plugin {PluginId}", plugin.PluginId);
+                continue;
+            }
+
+            foreach (var item in pluginMenu ?? [])
+            {
+                yield return item;
+            }
+        }
+    }
+
+    /// <summary>Sets BadgeUrl on menu items and their children whose E2EId matches a plugin menu item that declares one.</summary>
+    public static void ApplyBadgeUrls(IEnumerable<MenuItemModel> items, IEnumerable<PluginMenuItemModel> pluginMenu)
+    {
+        var badgeUrls = new Dictionary<string, string>();
+        void Collect(IEnumerable<PluginMenuItemModel> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.E2EId != null && !string.IsNullOrWhiteSpace(node.BadgeUrl))
+                {
+                    badgeUrls.TryAdd(node.E2EId, node.BadgeUrl);
+                }
+                Collect(node.ChildItems ?? []);
+            }
+        }
+        Collect(pluginMenu);
+
+        foreach (var item in items.SelectMany(x => x.MenuItems.Prepend(x)))
+        {
+            if (item.E2EId != null && badgeUrls.TryGetValue(item.E2EId, out var badgeUrl))
+            {
+                item.BadgeUrl = badgeUrl;
+            }
+        }
     }
 
     /// <summary>

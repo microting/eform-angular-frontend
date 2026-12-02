@@ -5,10 +5,14 @@ import {
   HttpHandler,
   HttpEvent,
   HttpInterceptor,
+  HttpContextToken,
 } from '@angular/common/http';
 import {finalize, Observable, throwError} from 'rxjs';
 import {LoaderService} from 'src/app/common/services';
 import {catchError, tap} from 'rxjs/operators';
+
+/** Set on a background request (e.g. a menu badge count) that must not show the page loader. */
+export const SKIP_LOADER = new HttpContextToken<boolean>(() => false);
 
 @Injectable()
 // This is a class for an HTTP interceptor that intercepts HTTP requests and responses
@@ -33,6 +37,10 @@ export class LoaderInterceptor implements HttpInterceptor {
   // This method intercepts an HTTP request and returns an Observable of the HTTP event
   // It takes an HttpRequest and an HttpHandler as parameters
   intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+    if (req.context.get(SKIP_LOADER)) {
+      return next.handle(req);
+    }
+
     // This adds the request to the requests array
     this.requests.push(req);
 
