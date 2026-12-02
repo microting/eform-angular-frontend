@@ -43,17 +43,17 @@ public class IsNotSimpleLinkLoader(BaseDbContext dbContext) : AbstractLoader(dbC
 
         if (menuItem.Type == MenuItemTypeEnum.Dropdown)
         {
-            currentPosition = _dbContext.MenuItems
+            currentPosition = (_dbContext.MenuItems
                 .Where(x => x.ParentId == null)
-                .Max(x => x.Position) + menuItem.Position + 1;
+                .Max(x => (int?)x.Position) ?? 0) + menuItem.Position + 1;
         }
         else
         {
             currentPosition = parentId != null
                 ? menuItem.Position
-                : _dbContext.MenuItems
+                : (_dbContext.MenuItems
                     .Where(x => x.ParentId == null)
-                    .Max(x => x.Position) + menuItem.Position + 1;
+                    .Max(x => (int?)x.Position) ?? 0) + menuItem.Position + 1;
         }
 
         var newMenuItem = new MenuItem()
