@@ -5,6 +5,7 @@
     [matTreeNodePaddingIndent]="20"
     matTreeNodePadding="">
     <ng-container *ngIf="checkGuards(node.guards) | async">
+      @let count = badgeCount(node);
       <!-- use a disabled button to provide padding for tree leaf -->
       <a mat-button
          style="width: 100%"
@@ -17,7 +18,7 @@
          (click)="onClickOnNode()"
       >
         <mat-icon *ngIf="node.icon" class="menu-icon">{{ node.icon }}</mat-icon>
-        {{ node.name }}
+        <span [matBadge]="count" [matBadgeHidden]="!count" matBadgeOverlap="false" matBadgeSize="small">{{ node.name }}</span>
       </a>
       <a mat-button
          *ngIf="!node.isInternalLink"
@@ -27,7 +28,7 @@
          (click)="onClickOnNode()"
       >
         <mat-icon *ngIf="node.icon" class="menu-icon">{{ node.icon }}</mat-icon>
-        {{node.name }}
+        <span [matBadge]="count" [matBadgeHidden]="!count" matBadgeOverlap="false" matBadgeSize="small">{{ node.name }}</span>
       </a>
     </ng-container>
   </mat-tree-node>
@@ -35,13 +36,14 @@
     <mat-accordion *ngIf="checkGuards(node.guards) | async">
       <mat-expansion-panel [expanded]="treeControl.isExpanded(node)">
         <mat-expansion-panel-header>
+          @let count = badgeCount(node);
           <a
             style="text-align: left; font-size: 14px;"
             matTreeNodeToggle
             [id]="node.e2EId"
           >
             <mat-icon *ngIf="node.icon" class="menu-icon">{{ node.icon }}</mat-icon>
-            <span style="">{{node.name}}</span>
+            <span [matBadge]="count" [matBadgeHidden]="!count" matBadgeOverlap="false" matBadgeSize="small">{{node.name}}</span>
           </a>
         </mat-expansion-panel-header>
         <div style="overflow-x: hidden;">

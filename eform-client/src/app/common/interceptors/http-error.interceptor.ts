@@ -18,6 +18,7 @@ import {ToastrService} from 'ngx-toastr';
 import {AuthStateService} from 'src/app/common/store';
 import { Injectable, inject } from '@angular/core';
 import {AuthMethods, LoaderService} from 'src/app/common/services';
+import {SKIP_LOADER} from './loader-interceptor.service';
 import {AuthResponseModel, OperationDataResult} from 'src/app/common/models';
 import * as Sentry from '@sentry/angular';
 import {TranslateService} from '@ngx-translate/core';
@@ -189,6 +190,11 @@ export class HttpErrorInterceptor implements HttpInterceptor {
                 ? this.translateService.instant(NO_ANSWER_MESSAGE)
                 : `${error.status} - ${error.statusText || ''}`;
               this.toastrService.error(message, 'Error', {timeOut: 10000});
+              return throwError(() => error);
+            }
+            // A background read (e.g. a menu badge count) fails at once: its retry would show the page loader,
+            // and nothing would clear it, since LoaderInterceptor does not track such a request.
+            if (request.context.get(SKIP_LOADER)) {
               return throwError(() => error);
             }
             // A read is retried while the server is briefly unavailable, one request at a time and

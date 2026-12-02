@@ -12,4 +12,6 @@ export class MenuItemModel {
   menuItems: Array<MenuItemModel> = [];
   guards: Array<string> = [];
   icon?: string;
+  /** Relative API path whose GET returns { model: { count } }; shown as a badge when count > 0. */
+  badgeUrl?: string;
 }

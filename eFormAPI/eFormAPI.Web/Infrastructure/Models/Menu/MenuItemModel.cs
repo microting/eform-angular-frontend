@@ -35,6 +35,8 @@ public class MenuItemModel
     public string Icon { get; set; }
     public int Position { get; set; }
     public bool IsInternalLink { get; set; }
+    /// <summary>Relative API path returning <c>{ model: { count } }</c>; set from the plugin's menu, null when none.</summary>
+    public string BadgeUrl { get; set; }
     public List<string> Guards { get; set; } = new List<string>();
     public List<MenuItemModel> MenuItems { get; set; } = new List<MenuItemModel>();
 }
