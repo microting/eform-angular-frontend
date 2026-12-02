@@ -447,7 +447,7 @@ public class MenuService(
         {
             var pluginMenu = plugin.GetNavigationMenu(serviceProvider).OrderBy(x => x.Position).ToList();
 
-            var currentPosition = dbContext.MenuItems.Where(x => x.ParentId == null).Max(x => x.Position) + 1;
+            var currentPosition = (dbContext.MenuItems.Where(x => x.ParentId == null).Max(x => (int?)x.Position) ?? 0) + 1;
             foreach (var pluginMenuItem in pluginMenu)
             {
                 AddToDatabase(pluginMenuItem, null, currentPosition);
