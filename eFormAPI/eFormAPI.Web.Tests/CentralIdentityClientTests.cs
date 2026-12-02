@@ -55,17 +55,12 @@ public sealed class CentralIdentityClientTests
             logger ?? NullLogger<CentralIdentityClient>.Instance);
     }
 
-    private sealed class LevelLog : ILogger<CentralIdentityClient>
-    {
-        public List<LogLevel> Levels { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Levels.Add(logLevel);
-    }
+    /// <summary>The levels the client logged, read from an NSubstitute logger's received calls.</summary>
+    private static List<LogLevel> Levels(ILogger<CentralIdentityClient> log) =>
+        log.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+            .Select(c => (LogLevel)c.GetArguments()[0]!)
+            .ToList();
 
     private static IOptionsMonitor<T> Monitor<T>(T v)
     {
@@ -109,20 +104,22 @@ public sealed class CentralIdentityClientTests
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var log = new LevelLog();
+        var log = Substitute.For<ILogger<CentralIdentityClient>>();
+        log.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         var c = Make(new ThrowingHandler(new OperationCanceledException()), logger: log);
         Assert.That(await c.VerifyAsync(7, "acc-1", "pw", "stamp", cts.Token), Is.EqualTo(CentralVerifyOutcome.Unreachable));
-        Assert.That(log.Levels, Is.Not.Empty);
-        Assert.That(log.Levels, Has.None.EqualTo(LogLevel.Warning));
+        Assert.That(Levels(log), Is.Not.Empty);
+        Assert.That(Levels(log), Has.None.EqualTo(LogLevel.Warning));
     }
 
     [Test]
     public async Task TimeoutWithoutCallerCancel_IsStillAWarning()
     {
-        var log = new LevelLog();
+        var log = Substitute.For<ILogger<CentralIdentityClient>>();
+        log.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         var c = Make(new ThrowingHandler(new TaskCanceledException()), logger: log);
         Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
-        Assert.That(log.Levels, Does.Contain(LogLevel.Warning));
+        Assert.That(Levels(log), Does.Contain(LogLevel.Warning));
     }
 
     [TestCaseSource(nameof(TransportFailures))]
