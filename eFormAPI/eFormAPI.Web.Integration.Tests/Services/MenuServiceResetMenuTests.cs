@@ -101,8 +101,10 @@ namespace eFormAPI.Web.Integration.Tests.Services
                 using var transaction = DbContext.Database.BeginTransaction();
                 try
                 {
-                    // Foreign keys from other tables must not block the wipe.
-                    DbContext.Database.ExecuteSqlRaw("SET FOREIGN_KEY_CHECKS = 0;");
+                    // The re-seeded default menu references security groups that this test DB may lack, and
+                    // with checks off the delete does not cascade, so clear the child rows by hand.
+                    DbContext.Database.ExecuteSqlRaw(
+                        "SET FOREIGN_KEY_CHECKS = 0; DELETE FROM `MenuItemTranslations`; DELETE FROM `MenuItemSecurityGroups`;");
                     var result = _menuService.ResetCurrentUserMenu().GetAwaiter().GetResult();
                     Assert.That(result.Success, Is.True);
 
