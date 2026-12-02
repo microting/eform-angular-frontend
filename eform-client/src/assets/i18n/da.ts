@@ -506,6 +506,7 @@ export const da = {
   of: 'af',
   packages: 'pakker',
   'Report a bug': 'Rapportér en fejl',
+  'Login methods': 'Login-metoder',
   'Page not found': 'Siden blev ikke fundet',
   'No page exists at this address': 'Der findes ingen side på denne adresse',
   'Go to the start page': 'Gå til startsiden',

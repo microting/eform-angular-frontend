@@ -171,7 +171,8 @@ public class CentralUserSyncTests : DbTestFixture
     }
 
     private void CentralCreates(string accountId)
-        => _client.CreateAccountAsync(default, default).ReturnsForAnyArgs(accountId);
+        => _client.CreateAccountAsync(default, default)
+            .ReturnsForAnyArgs(new CentralCreateAccountResult(accountId, true));
 
     /// <summary>Payloads the client received, in call order.</summary>
     private List<T> Received<T>(string method)
@@ -333,6 +334,48 @@ public class CentralUserSyncTests : DbTestFixture
         Assert.That((await StoredLinksAsync(user.Id)).Select(l => l.ProviderKey), Is.EqualTo(new[] { accountId }));
     }
 
+    private EformUser NewAddedUser() => new()
+    {
+        UserName = UniqueEmail(), Email = UniqueEmail(), FirstName = "Jane", LastName = "Doe", Locale = "en",
+        TimeZone = "Europe/Copenhagen", Formats = "de-DE", EmailConfirmed = true, IsActive = true,
+        SecurityStamp = Guid.NewGuid().ToString("N"), ConcurrencyStamp = Guid.NewGuid().ToString("N"),
+    };
+
+    /// <summary>Two new users in ONE save, as one SaveChanges of a context that tracks both.</summary>
+    private async Task<(EformUser First, EformUser Second)> AddTwoUsersInOneSaveAsync()
+    {
+        var db = _scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        var first = NewAddedUser();
+        var second = NewAddedUser();
+        foreach (var u in new[] { first, second })
+        {
+            u.NormalizedUserName = u.UserName.ToUpperInvariant();
+            u.NormalizedEmail = u.Email.ToUpperInvariant();
+            db.Users.Add(u);
+        }
+
+        await db.SaveChangesAsync();
+        _created.Add(first.Id);
+        _created.Add(second.Id);
+        return (first, second);
+    }
+
+    [Test]
+    public async Task NewUsers_FirstAccountRefused_SecondStillGetsAccountAndLink()
+    {
+        _mode.Mode = "Central";
+        var accountId = $"central-{Guid.NewGuid():N}";
+        _client.CreateAccountAsync(default, default).ReturnsForAnyArgs(
+            new CentralCreateAccountResult(null, true), // 409 duplicate_email for the first user
+            new CentralCreateAccountResult(accountId, true));
+
+        var (first, second) = await AddTwoUsersInOneSaveAsync();
+
+        Assert.That(CreateRequests.Select(r => r.TenantUserId), Is.EqualTo(new[] { first.Id, second.Id }));
+        Assert.That(await StoredLinksAsync(first.Id), Is.Empty);
+        Assert.That((await StoredLinksAsync(second.Id)).Select(l => l.ProviderKey), Is.EqualTo(new[] { accountId }));
+    }
+
     [Test]
     public async Task NewWorker_InLocalMode_NoAccount()
     {
@@ -477,7 +520,8 @@ public class CentralUserSyncTests : DbTestFixture
     [Test]
     public async Task UnansweredCall_SkipsTheRestOfTheSave()
     {
-        _mode.Mode = "Central"; // client returns null: my.microting.com does not answer
+        _mode.Mode = "Central";
+        _client.CreateAccountAsync(default, default).ReturnsForAnyArgs(new CentralCreateAccountResult(null, false));
         var db = _scope.ServiceProvider.GetRequiredService<BaseDbContext>();
         var users = Enumerable.Range(0, 3).Select(_ => NewUser(UniqueEmail())).ToList();
         foreach (var u in users)
@@ -600,38 +644,52 @@ public class CentralUserSyncTests : DbTestFixture
         Assert.That(Synced, Is.Empty, "a mirror from central is not pushed back to central");
     }
 
-    [Test]
-    public async Task Mirror_UserNameTakenByAnotherUser_Refused()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Mirror_UserNameTakenByAnotherUser_KeepsUserName_AppliesTheRest(bool differentCase)
     {
         var (user, accountId) = await CreateLinkedUserAsync();
         var other = await CreateUserAsync();
         _mode.Mode = "Central";
+        var oldName = (await UserManager.FindByIdAsync(user.Id.ToString())).UserName;
         var before = await StoredAsync(user.Id);
         var payload = Mirror(user.Id, accountId);
-        payload.UserName = other.UserName;
+        payload.UserName = differentCase ? other.UserName.ToUpperInvariant() : other.UserName;
+        payload.FirstName = "Janet";
+        var log = new RecordingLogger<CentralMirrorService>();
+        var service = new CentralMirrorService(UserManager,
+            _scope.ServiceProvider.GetRequiredService<BaseDbContext>(), _client, log);
 
-        var result = await MirrorService.ApplyMirrorAsync(payload);
+        var result = await service.ApplyMirrorAsync(payload);
 
-        Assert.That(result.Success, Is.False);
-        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
-        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.UserNameKeptMessage));
+        await using var scope = _provider.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<BaseDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == user.Id)
+            .Select(u => new { u.UserName, u.FirstName, u.PasswordHash, u.SecurityStamp }).SingleAsync();
+        Assert.That(stored.UserName, Is.EqualTo(oldName), "the clashing user name is not applied");
+        Assert.That(stored.FirstName, Is.EqualTo("Janet"), "everything else is");
+        Assert.That(stored.PasswordHash, Is.EqualTo(payload.PasswordHash).And.Not.EqualTo(before.Hash));
+        Assert.That(stored.SecurityStamp, Is.EqualTo(payload.SecurityStamp));
+        Assert.That(Synced, Is.Empty, "a mirror from central is not pushed back to central");
+        var warning = log.At(LogLevel.Warning).Single();
+        Assert.That(warning, Does.Contain(user.Id.ToString()).And.Contain(other.Id.ToString()));
+        Assert.That(warning, Does.Not.Contain(other.UserName), "no user name in the log");
     }
 
     [Test]
-    public async Task Mirror_UserNameTakenByAnotherUser_DifferentCase_Refused()
+    public async Task Mirror_UserNameFree_ReturnsPlainSuccess()
     {
         var (user, accountId) = await CreateLinkedUserAsync();
-        var other = await CreateUserAsync();
         _mode.Mode = "Central";
-        var before = await StoredAsync(user.Id);
         var payload = Mirror(user.Id, accountId);
-        payload.UserName = other.UserName.ToUpperInvariant();
+        payload.UserName = UniqueEmail();
 
         var result = await MirrorService.ApplyMirrorAsync(payload);
 
-        Assert.That(result.Success, Is.False);
-        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.RefusedMessage));
-        Assert.That(await StoredAsync(user.Id), Is.EqualTo(before));
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(result.Message, Is.Not.EqualTo(CentralMirrorService.UserNameKeptMessage));
     }
 
     [Test]
@@ -734,6 +792,46 @@ public class CentralUserSyncTests : DbTestFixture
             Assert.That(pushed.AccountId, Is.EqualTo(accountId));
             Assert.That(pushed.PasswordHash, Is.EqualTo((await StoredAsync(user.Id)).Hash), "the hash, never a password");
         }
+    }
+
+    [TestCase(0d, 30)]
+    [TestCase(0.5d, 30 + 150)]
+    [TestCase(1d, 30 + 300)]
+    public void Reconcile_StartDelay_IsStartupDelayPlusJitter(double fraction, int expectedSeconds)
+        => Assert.That(CentralReconcileService.StartDelay(() => fraction),
+            Is.EqualTo(TimeSpan.FromSeconds(expectedSeconds)));
+
+    [Test]
+    public void Reconcile_StartDelay_DefaultSourceStaysInRange()
+    {
+        var delay = CentralReconcileService.StartDelay(new CentralReconcileService(
+            _provider.GetRequiredService<IServiceScopeFactory>(), _monitor,
+            NullLogger<CentralReconcileService>.Instance).RandomFraction);
+        Assert.That(delay, Is.InRange(CentralReconcileService.StartupDelay,
+            CentralReconcileService.StartupDelay + CentralReconcileService.StartupJitter));
+    }
+
+    [Test]
+    public async Task Reconcile_CancelledDuringRun_LogsNoWarning()
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            await CreateLinkedUserAsync();
+        }
+
+        _mode.Mode = "Central";
+        using var cts = new CancellationTokenSource();
+        // Shutdown: the client sees the cancelled token and answers Unreachable.
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(_ =>
+        {
+            cts.Cancel();
+            return CentralSyncOutcome.Unreachable;
+        });
+        var log = new RecordingLogger<CentralReconcileService>();
+
+        Assert.That(() => Reconcile(log).RunOnceAsync(cts.Token), Throws.InstanceOf<OperationCanceledException>());
+
+        Assert.That(log.At(LogLevel.Warning), Is.Empty);
     }
 
     [Test]

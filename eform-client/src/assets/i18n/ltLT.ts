@@ -450,6 +450,7 @@ export const ltLT = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Pranešti apie klaidą',
+  'Login methods': 'Login methods',
   'Page not found': 'Puslapis nerastas',
   'No page exists at this address': 'Šiuo adresu puslapio nėra',
   'Go to the start page': 'Eiti į pradžios puslapį',

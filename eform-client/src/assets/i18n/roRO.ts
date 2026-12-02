@@ -450,6 +450,7 @@ export const roRO = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Raportează o eroare',
+  'Login methods': 'Login methods',
   'Page not found': 'Pagina nu a fost găsită',
   'No page exists at this address': 'La această adresă nu există nicio pagină',
   'Go to the start page': 'Mergi la pagina de start',

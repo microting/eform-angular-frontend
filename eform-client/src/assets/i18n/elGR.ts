@@ -450,6 +450,7 @@ export const elGR = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Αναφορά σφάλματος',
+  'Login methods': 'Login methods',
   'Page not found': 'Η σελίδα δεν βρέθηκε',
   'No page exists at this address': 'Δεν υπάρχει σελίδα σε αυτή τη διεύθυνση',
   'Go to the start page': 'Μετάβαση στην αρχική σελίδα',

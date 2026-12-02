@@ -450,6 +450,7 @@ export const svSE = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Rapportera ett fel',
+  'Login methods': 'Inloggningsmetoder',
   'Page not found': 'Sidan hittades inte',
   'No page exists at this address': 'Det finns ingen sida på den här adressen',
   'Go to the start page': 'Gå till startsidan',

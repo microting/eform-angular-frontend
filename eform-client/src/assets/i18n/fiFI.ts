@@ -450,6 +450,7 @@ export const fiFI = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Ilmoita virheestä',
+  'Login methods': 'Login methods',
   'Page not found': 'Sivua ei löytynyt',
   'No page exists at this address': 'Tässä osoitteessa ei ole sivua',
   'Go to the start page': 'Siirry aloitussivulle',

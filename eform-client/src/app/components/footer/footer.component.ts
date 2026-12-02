@@ -12,11 +12,12 @@ import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { AsyncPipe, NgIf, NgForOf } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {Observable} from "rxjs";
-import {map} from "rxjs/operators";
+import {Observable, of} from "rxjs";
+import {catchError, map, shareReplay} from "rxjs/operators";
 import {snakeToCamel} from "src/app/common/helpers";
 import {TranslatePipe} from '@ngx-translate/core';
-import {SentryFeedbackService} from 'src/app/common/services';
+import {SentryFeedbackService, UserSettingsService} from 'src/app/common/services';
+import {centralProfileUrl} from 'src/app/modules/auth/central-state';
 
 @Component({
   selector: 'app-footer',
@@ -39,6 +40,7 @@ export class FooterComponent implements OnInit {
   private authStore = inject(Store);
   private destroyRef = inject(DestroyRef);
   private sentryFeedbackService = inject(SentryFeedbackService);
+  private userSettingsService = inject(UserSettingsService);
   private selectCurrentUserClaims$ = this.authStore.select(selectCurrentUserClaims);
 
   fullName = '';
@@ -49,6 +51,16 @@ export class FooterComponent implements OnInit {
   // "Report a bug" is admin-only for now, and only exists where Sentry is running.
   public showReportBug$: Observable<boolean> = this.store.select(selectAuthIsAdmin)
     .pipe(map(isAdmin => isAdmin && this.sentryFeedbackService.isEnabled));
+
+  /** Shadow or Central mode and this user has a my.microting.com account: "Login methods" opens its profile page. */
+  public showCentralProfile$: Observable<boolean> = this.userSettingsService.getCentralLoginLink().pipe(
+    map(result => result?.success && result.model === true),
+    // Any failure just hides the entry; the menu works without it.
+    catchError(() => of(false)),
+    // The menu content is created on every open; ask the server once.
+    shareReplay(1),
+  );
+  readonly centralProfileUrl = centralProfileUrl();
 
   ngOnInit() {
     this.store.select(selectCurrentUserFullName)

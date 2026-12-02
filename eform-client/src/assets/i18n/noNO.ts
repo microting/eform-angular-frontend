@@ -449,6 +449,7 @@ export const noNO = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Rapporter en feil',
+  'Login methods': 'Påloggingsmetoder',
   'Page not found': 'Siden ble ikke funnet',
   'No page exists at this address': 'Det finnes ingen side på denne adressen',
   'Go to the start page': 'Gå til startsiden',

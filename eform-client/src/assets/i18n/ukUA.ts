@@ -450,6 +450,7 @@ export const ukUA = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Повідомити про помилку',
+  'Login methods': 'Login methods',
   'Page not found': 'Сторінку не знайдено',
   'No page exists at this address': 'За цією адресою немає сторінки',
   'Go to the start page': 'Перейти на початкову сторінку',

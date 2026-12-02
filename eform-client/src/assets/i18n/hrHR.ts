@@ -450,6 +450,7 @@ export const hrHR = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Prijavi pogrešku',
+  'Login methods': 'Login methods',
   'Page not found': 'Stranica nije pronađena',
   'No page exists at this address': 'Na ovoj adresi ne postoji stranica',
   'Go to the start page': 'Idi na početnu stranicu',

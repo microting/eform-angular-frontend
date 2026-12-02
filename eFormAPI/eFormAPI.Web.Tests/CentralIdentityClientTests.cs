@@ -10,6 +10,7 @@ using eFormAPI.Web.Abstractions;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.DelegatedAccess;
 using eFormAPI.Web.Services.CentralLogin;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -38,7 +39,8 @@ public sealed class CentralIdentityClientTests
 
     private static CentralIdentityClient Make(
         HttpMessageHandler handler, string serverUrl = "https://portal.example.org/central", string secret = "s3cret",
-        string customerNo = "855", string audience = "", string siteAddress = "", ISiteAddressProvider? site = null)
+        string customerNo = "855", string audience = "", string siteAddress = "", ISiteAddressProvider? site = null,
+        ILogger<CentralIdentityClient>? logger = null)
     {
         if (site == null)
         {
@@ -50,7 +52,19 @@ public sealed class CentralIdentityClientTests
             Monitor(new IdentityModeOptions { ServerUrl = serverUrl, ClientSecret = secret, CustomerNo = customerNo }),
             Monitor(new DelegatedAccessOptions { Audience = audience }),
             site,
-            NullLogger<CentralIdentityClient>.Instance);
+            logger ?? NullLogger<CentralIdentityClient>.Instance);
+    }
+
+    private sealed class LevelLog : ILogger<CentralIdentityClient>
+    {
+        public List<LogLevel> Levels { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Levels.Add(logLevel);
     }
 
     private static IOptionsMonitor<T> Monitor<T>(T v)
@@ -80,6 +94,35 @@ public sealed class CentralIdentityClientTests
     {
         yield return new TaskCanceledException();
         yield return new HttpRequestException("down");
+    }
+
+    [TestCase(HttpStatusCode.RequestTimeout)]
+    [TestCase(HttpStatusCode.TooManyRequests)]
+    public async Task Verify_408And429_AreUnreachable(HttpStatusCode code)
+    {
+        var c = Make(new Stub(_ => Json("{\"result\":\"invalid\"}", code)));
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+    }
+
+    [Test]
+    public async Task CallerCancelled_IsLoggedBelowWarning()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var log = new LevelLog();
+        var c = Make(new ThrowingHandler(new OperationCanceledException()), logger: log);
+        Assert.That(await c.VerifyAsync(7, "acc-1", "pw", "stamp", cts.Token), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+        Assert.That(log.Levels, Is.Not.Empty);
+        Assert.That(log.Levels, Has.None.EqualTo(LogLevel.Warning));
+    }
+
+    [Test]
+    public async Task TimeoutWithoutCallerCancel_IsStillAWarning()
+    {
+        var log = new LevelLog();
+        var c = Make(new ThrowingHandler(new TaskCanceledException()), logger: log);
+        Assert.That(await Verify(c), Is.EqualTo(CentralVerifyOutcome.Unreachable));
+        Assert.That(log.Levels, Does.Contain(LogLevel.Warning));
     }
 
     [TestCaseSource(nameof(TransportFailures))]
@@ -172,6 +215,8 @@ public sealed class CentralIdentityClientTests
     [TestCase(HttpStatusCode.UnprocessableEntity, "{}", CentralSyncOutcome.NotAccepted)]
     [TestCase(HttpStatusCode.InternalServerError, "{}", CentralSyncOutcome.Unreachable)]
     [TestCase(HttpStatusCode.BadGateway, "{}", CentralSyncOutcome.Unreachable)]
+    [TestCase(HttpStatusCode.RequestTimeout, "{}", CentralSyncOutcome.Unreachable)]
+    [TestCase(HttpStatusCode.TooManyRequests, "{}", CentralSyncOutcome.Unreachable)]
     public async Task Sync_MapsAnswers(HttpStatusCode code, string body, CentralSyncOutcome expected)
     {
         var c = Make(new Stub(_ => Json(body, code)));
@@ -196,7 +241,7 @@ public sealed class CentralIdentityClientTests
     public async Task CreateAccount_PostsContractBody_AndReturnsAccountId()
     {
         var stub = new Stub(_ => Json("{\"accountId\":\"acc-42\"}"));
-        Assert.That(await Make(stub).CreateAccountAsync(NewAccount(), CancellationToken.None), Is.EqualTo("acc-42"));
+        Assert.That(await Make(stub).CreateAccountAsync(NewAccount(), CancellationToken.None), Is.EqualTo(new CentralCreateAccountResult("acc-42", true)));
         Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Post));
         Assert.That(stub.Requests[0].RequestUri!.ToString(), Is.EqualTo("https://portal.example.org/central/accounts"));
         Assert.That(stub.Bodies[0], Does.Contain("\"tenantUserId\":12").And.Contain("\"userName\":\"jane.doe@example.org\"")
@@ -204,30 +249,36 @@ public sealed class CentralIdentityClientTests
             .And.Contain("\"twoFactorEnabled\":false"));
     }
 
-    [TestCase(HttpStatusCode.Conflict, "{\"reason\":\"duplicate_email\"}")]
-    [TestCase(HttpStatusCode.UnprocessableEntity, "{}")]
-    [TestCase(HttpStatusCode.InternalServerError, "{}")]
-    [TestCase(HttpStatusCode.OK, "{\"accountId\":\"\"}")]
-    [TestCase(HttpStatusCode.OK, "{}")]
-    [TestCase(HttpStatusCode.OK, "not json")]
-    public async Task CreateAccount_AnyFailure_IsNull(HttpStatusCode code, string body)
+    [TestCase(HttpStatusCode.Conflict, "{\"reason\":\"duplicate_email\"}", true)]
+    [TestCase(HttpStatusCode.UnprocessableEntity, "{}", true)]
+    [TestCase(HttpStatusCode.InternalServerError, "{}", false)]
+    [TestCase(HttpStatusCode.RequestTimeout, "{}", false)]
+    [TestCase(HttpStatusCode.TooManyRequests, "{}", false)]
+    [TestCase(HttpStatusCode.OK, "{\"accountId\":\"\"}", true)]
+    [TestCase(HttpStatusCode.OK, "{}", true)]
+    [TestCase(HttpStatusCode.OK, "not json", true)]
+    public async Task CreateAccount_AnyFailure_IsNoAccount_AndSaysWhetherAnswered(HttpStatusCode code, string body,
+        bool answered)
     {
         var c = Make(new Stub(_ => Json(body, code)));
-        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None),
+            Is.EqualTo(new CentralCreateAccountResult(null, answered)));
     }
 
     [TestCaseSource(nameof(TransportFailures))]
-    public async Task CreateAccount_TransportFailure_IsNull(Exception failure)
+    public async Task CreateAccount_TransportFailure_IsNoAccount_Unanswered(Exception failure)
     {
         var c = Make(new ThrowingHandler(failure));
-        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+        Assert.That(await c.CreateAccountAsync(NewAccount(), CancellationToken.None),
+            Is.EqualTo(new CentralCreateAccountResult(null, false)));
     }
 
     [Test]
-    public async Task CreateAccount_NoConfig_IsNull_WithoutCallingNetwork()
+    public async Task CreateAccount_NoConfig_IsNoAccount_Unanswered_WithoutCallingNetwork()
     {
         var stub = new Stub(_ => Json("{\"accountId\":\"acc-42\"}"));
-        Assert.That(await Make(stub, secret: "").CreateAccountAsync(NewAccount(), CancellationToken.None), Is.Null);
+        Assert.That(await Make(stub, secret: "").CreateAccountAsync(NewAccount(), CancellationToken.None),
+            Is.EqualTo(new CentralCreateAccountResult(null, false)));
         Assert.That(stub.Requests, Is.Empty);
     }
 

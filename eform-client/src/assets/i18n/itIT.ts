@@ -450,6 +450,7 @@ export const itIT = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Segnala un bug',
+  'Login methods': 'Metodi di accesso',
   'Page not found': 'Pagina non trovata',
   'No page exists at this address': 'Non esiste alcuna pagina a questo indirizzo',
   'Go to the start page': 'Vai alla pagina iniziale',

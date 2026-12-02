@@ -450,6 +450,7 @@ export const etET = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Teata veast',
+  'Login methods': 'Login methods',
   'Page not found': 'Lehte ei leitud',
   'No page exists at this address': 'Sellel aadressil lehte ei ole',
   'Go to the start page': 'Mine avalehele',

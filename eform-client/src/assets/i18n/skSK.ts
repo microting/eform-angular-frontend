@@ -450,6 +450,7 @@ export const skSK = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Nahlásiť chybu',
+  'Login methods': 'Login methods',
   'Page not found': 'Stránka sa nenašla',
   'No page exists at this address': 'Na tejto adrese neexistuje žiadna stránka',
   'Go to the start page': 'Prejsť na úvodnú stránku',

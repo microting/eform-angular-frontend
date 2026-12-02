@@ -450,6 +450,7 @@ export const frFR = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Signaler un bug',
+  'Login methods': 'Méthodes de connexion',
   'Page not found': 'Page introuvable',
   'No page exists at this address': 'Aucune page n\'existe à cette adresse',
   'Go to the start page': 'Aller à la page d\'accueil',

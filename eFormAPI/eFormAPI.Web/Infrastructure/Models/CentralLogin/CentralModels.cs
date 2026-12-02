@@ -17,7 +17,7 @@ public enum CentralVerifyOutcome
 /// <summary>
 /// POST /sync. Accepted: <c>{ ok:true }</c>. NotAccepted: my.microting.com answered, but not
 /// with ok (a 4xx, or ok false). Unreachable: no answer (no configuration, connect error,
-/// timeout, 5xx), as for verify.
+/// timeout, 408, 429, 5xx), as for verify.
 /// </summary>
 public enum CentralSyncOutcome
 {
@@ -25,6 +25,13 @@ public enum CentralSyncOutcome
     NotAccepted,
     Unreachable,
 }
+
+/// <summary>
+/// POST /accounts answer. <paramref name="AccountId"/>: the created account's id, null when none was made.
+/// <paramref name="Answered"/>: my.microting.com gave a verdict (a 409/422 refusal included); false for
+/// no config, connect error, timeout, 408, 429 and 5xx.
+/// </summary>
+public readonly record struct CentralCreateAccountResult(string? AccountId, bool Answered);
 
 public sealed class CentralVerifyRequest
 {

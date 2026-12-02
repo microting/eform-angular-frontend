@@ -450,6 +450,7 @@ export const esES = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Informar de un error',
+  'Login methods': 'Métodos de inicio de sesión',
   'Page not found': 'Página no encontrada',
   'No page exists at this address': 'No existe ninguna página en esta dirección',
   'Go to the start page': 'Ir a la página de inicio',

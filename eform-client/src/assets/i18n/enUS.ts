@@ -475,6 +475,7 @@ export const enUS = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Report a bug',
+  'Login methods': 'Login methods',
   'Page not found': 'Page not found',
   'No page exists at this address': 'No page exists at this address',
   'Go to the start page': 'Go to the start page',

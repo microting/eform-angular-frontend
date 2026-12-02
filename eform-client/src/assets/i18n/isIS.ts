@@ -450,6 +450,7 @@ export const isIS = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Tilkynna villu',
+  'Login methods': 'Login methods',
   'Page not found': 'Síða fannst ekki',
   'No page exists at this address': 'Engin síða er á þessu vistfangi',
   'Go to the start page': 'Fara á upphafssíðu',

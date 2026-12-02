@@ -450,6 +450,7 @@ export const huHU = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Hiba bejelentése',
+  'Login methods': 'Login methods',
   'Page not found': 'Az oldal nem található',
   'No page exists at this address': 'Ezen a címen nincs oldal',
   'Go to the start page': 'Ugrás a kezdőlapra',

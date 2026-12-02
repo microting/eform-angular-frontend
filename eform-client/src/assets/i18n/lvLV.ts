@@ -450,6 +450,7 @@ export const lvLV = {
   of: 'of',
   packages: 'packages',
   'Report a bug': 'Ziņot par kļūdu',
+  'Login methods': 'Login methods',
   'Page not found': 'Lapa nav atrasta',
   'No page exists at this address': 'Šajā adresē nav nevienas lapas',
   'Go to the start page': 'Doties uz sākumlapu',

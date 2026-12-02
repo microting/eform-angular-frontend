@@ -41,15 +41,28 @@ public sealed class CentralReconcileService(
     /// <summary>The first run waits this long, so it does not compete with the host's own start-up work.</summary>
     public static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Up to this much is added to <see cref="StartupDelay"/>, so tenants started together (a rollout) do not
+    /// call my.microting.com at once. The 6 h period is anchored on the first run, so it is spread the same way.
+    /// </summary>
+    public static readonly TimeSpan StartupJitter = TimeSpan.FromMinutes(5);
+
     public static readonly int BatchSize = 50;
 
     public static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>A fraction in [0, 1) (<see cref="Random.NextDouble"/>); replaced in tests.</summary>
+    public Func<double> RandomFraction { get; init; } = Random.Shared.NextDouble;
+
+    /// <summary>How long the first run waits: <see cref="StartupDelay"/> plus a random part of <see cref="StartupJitter"/>.</summary>
+    public static TimeSpan StartDelay(Func<double> randomFraction)
+        => StartupDelay + StartupJitter * randomFraction();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
-            await Task.Delay(StartupDelay, stoppingToken);
+            await Task.Delay(StartDelay(RandomFraction), stoppingToken);
             using var timer = new PeriodicTimer(Interval);
             do
             {
@@ -117,6 +130,8 @@ public sealed class CentralReconcileService(
                 }
 
                 var outcome = await client.SyncAsync(CentralAwareSignInManager.SyncPayload(user, batch[i].ProviderKey), ct);
+                // Shutdown makes the client answer Unreachable; that is not an unreachable portal.
+                ct.ThrowIfCancellationRequested();
                 if (outcome == CentralSyncOutcome.Unreachable)
                 {
                     logger.LogWarning(

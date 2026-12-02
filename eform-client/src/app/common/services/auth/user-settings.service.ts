@@ -6,6 +6,7 @@ import { ApiBaseService } from 'src/app/common/services';
 
 export let UserSettingsMethods = {
   UserSettings: 'api/account/user-settings',
+  CentralLoginLink: 'api/account/central-login-link',
   ProfilePictureDelete: 'api/account/profile-picture-delete',
 };
 
@@ -23,6 +24,11 @@ export class UserSettingsService {
       UserSettingsMethods.UserSettings,
       model
     );
+  }
+
+  /** Shadow or Central tenant and the current user has a my.microting.com account: the menu offers "Login methods". */
+  getCentralLoginLink(): Observable<OperationDataResult<boolean>> {
+    return this.apiBaseService.getNoToast<boolean>(UserSettingsMethods.CentralLoginLink);
   }
 
   deleteProfilePicture(): Observable<OperationResult> {

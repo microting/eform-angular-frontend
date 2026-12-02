@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -59,11 +60,12 @@ public sealed class CentralIdentityClient(
         return reply.Answered ? CentralSyncOutcome.NotAccepted : CentralSyncOutcome.Unreachable;
     }
 
-    public async Task<string?> CreateAccountAsync(CentralCreateAccountPayload payload, CancellationToken ct)
+    public async Task<CentralCreateAccountResult> CreateAccountAsync(CentralCreateAccountPayload payload,
+        CancellationToken ct)
     {
-        var accountId = (await SendAsync<CentralCreateAccountResponse>(HttpMethod.Post, "accounts", payload, ct)).Body
-            ?.AccountId;
-        return string.IsNullOrWhiteSpace(accountId) ? null : accountId;
+        var reply = await SendAsync<CentralCreateAccountResponse>(HttpMethod.Post, "accounts", payload, ct);
+        var accountId = reply.Body?.AccountId;
+        return new CentralCreateAccountResult(string.IsNullOrWhiteSpace(accountId) ? null : accountId, reply.Answered);
     }
 
     public async Task ForgotAsync(string identifier, CancellationToken ct)
@@ -89,13 +91,20 @@ public sealed class CentralIdentityClient(
 
     /// <summary>
     /// <paramref name="Body"/>: the parsed 2xx body, default on any failure.
-    /// <paramref name="Answered"/>: my.microting.com sent a response below 500 (a refusal included).
+    /// <paramref name="Answered"/>: my.microting.com sent a response below 500, other than 408 and 429 (a refusal included).
     /// </summary>
     private readonly record struct Reply<T>(T? Body, bool Answered);
 
     /// <summary>
+    /// A status that is the portal's answer. 408 and 429 are its (or a proxy's) "not now", not a verdict:
+    /// unanswered, like a 5xx.
+    /// </summary>
+    private static bool IsVerdict(HttpStatusCode status)
+        => (int)status < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
+
+    /// <summary>
     /// Never throws: any failure (caller cancellation included) is a default body. No config, no customer number,
-    /// connect error, timeout and 5xx are also unanswered. Nothing sensitive is logged (path and status only).
+    /// connect error, timeout, 408, 429 and 5xx are also unanswered. Nothing sensitive is logged (path and status only).
     /// </summary>
     private async Task<Reply<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
     {
@@ -125,7 +134,7 @@ public sealed class CentralIdentityClient(
             }
 
             using var response = await http.SendAsync(request, ct);
-            answered = (int)response.StatusCode < 500;
+            answered = IsVerdict(response.StatusCode);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Central identity call {Path} returned {Status}", logPath, (int)response.StatusCode);
@@ -136,7 +145,9 @@ public sealed class CentralIdentityClient(
         }
         catch (Exception e)
         {
-            logger.LogWarning("Central identity call {Path} failed: {Error}", logPath, e.GetType().Name);
+            // A cancelled caller (host shutdown, aborted request) is not an unreachable portal.
+            logger.Log(ct.IsCancellationRequested ? LogLevel.Debug : LogLevel.Warning,
+                "Central identity call {Path} failed: {Error}", logPath, e.GetType().Name);
             return new Reply<T>(default, answered);
         }
     }
