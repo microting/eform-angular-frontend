@@ -73,7 +73,7 @@ public class SimpleLinkLoader(BaseDbContext dbContext) : AbstractLoader(dbContex
             Type = MenuItem.Type,
             Position = parentId != null 
                 ? MenuItem.Position 
-                : _dbContext.MenuItems.Where(x => x.ParentId == null).Max(x => x.Position) + MenuItem.Position + 1,
+                : (_dbContext.MenuItems.Where(x => x.ParentId == null).Max(x => (int?)x.Position) ?? 0) + MenuItem.Position + 1,
             MenuTemplateId = menuTemplate.Id,
             ParentId = parentId
         };
