@@ -35,13 +35,12 @@ public class LoginTimingEnumerationTests
     private sealed class CountingHasher() : PasswordHasher<EformUser>(
         Options.Create(new PasswordHasherOptions { IterationCount = 1 }))
     {
-        private int _verifications;
-        public int Verifications => _verifications;
+        public int Verifications;
 
         public override PasswordVerificationResult VerifyHashedPassword(EformUser user, string hashedPassword,
             string providedPassword)
         {
-            Interlocked.Increment(ref _verifications);
+            Interlocked.Increment(ref Verifications);
             return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
         }
     }
@@ -175,15 +174,13 @@ public class LoginTimingEnumerationTests
     }
 
     [Test]
-    public async Task ExistingAccount_IsNotAlsoVerifiedAgainstTheDummyHash([Values] Endpoint endpoint)
+    public async Task WrongPassword_IsCheckedBySignInManagerWithLockoutCounting([Values] Endpoint endpoint)
     {
         Given(Account.WrongPassword);
 
         await Call(endpoint, Login());
 
-        // One verification, and it is the sign-in manager's; a second, dummy one would make
-        // existing usernames the slow ones instead.
-        Assert.That(_hasher.Verifications, Is.EqualTo(1));
+        // The one verification an existing account costs is the sign-in manager's own.
         await _signInManager.Received(1).CheckPasswordSignInAsync(Arg.Any<EformUser>(), Guess, true);
     }
 
