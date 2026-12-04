@@ -29,6 +29,7 @@ namespace eFormAPI.Web.Services;
 using Cache.AuthCache;
 using Infrastructure.Models.Auth;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
@@ -75,6 +76,7 @@ public class AuthService(
 
         if (user == null)
         {
+            VerifyAgainstDummyHash(model.Password);
             return InvalidCredentialsResult<EformAuthorizeResult>();
         }
 
@@ -424,6 +426,7 @@ public class AuthService(
         // account has to be refused here too, or it stays a working credential oracle.
         if (user == null)
         {
+            VerifyAgainstDummyHash(loginModel.Password);
             return InvalidCredentialsResult<GoogleAuthenticatorModel>();
         }
 
@@ -481,5 +484,23 @@ public class AuthService(
     /// </summary>
     private OperationDataResult<T> InvalidCredentialsResult<T>() =>
         new(false, localizationService.GetString("UserNameOrPasswordIncorrect"));
+
+    // One dummy hash per hasher type, made once per process. Keyed by type rather than held
+    // in a single Lazy so a hash made by one hasher is never verified by a different one.
+    private static readonly ConcurrentDictionary<Type, string> DummyHashes = new();
+
+    /// <summary>
+    /// The password work an unknown username costs: one verification by the same hasher, of
+    /// the presented password against a hash nobody can match. Without it an unknown name is
+    /// refused at once while an existing one pays for a full hash, and response time alone
+    /// tells which usernames exist (#8259). The result is ignored; the caller refuses anyway.
+    /// </summary>
+    private void VerifyAgainstDummyHash(string password)
+    {
+        var hasher = userManager.PasswordHasher;
+        var dummyHash = DummyHashes.GetOrAdd(hasher.GetType(),
+            _ => hasher.HashPassword(null, Guid.NewGuid().ToString("N")));
+        hasher.VerifyHashedPassword(null, dummyHash, password ?? string.Empty);
+    }
 
 }
