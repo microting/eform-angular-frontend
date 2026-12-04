@@ -96,91 +96,107 @@ public class LoginTimingEnumerationTests
         IsActive = true
     };
 
-    private void GivenUnknownUser()
-    {
-        _userService.GetByUsernameAsync(Arg.Any<string>()).Returns((EformUser)null);
-        _userManager.FindByNameAsync(Arg.Any<string>()).Returns((EformUser)null);
-    }
+    public enum Account { Unknown, WrongPassword, LockedOut, Inactive }
 
-    private void GivenExistingUserWithAnotherPassword()
+    public enum Endpoint { Token, GoogleAuthKey }
+
+    private void Given(Account account)
     {
-        var user = ExistingUser();
+        var user = account == Account.Unknown ? null : ExistingUser();
+        if (user != null)
+        {
+            user.PasswordHash = _hasher.HashPassword(user, "the-account-phrase");
+            user.IsActive = account != Account.Inactive;
+        }
+
+        var locked = account == Account.LockedOut;
         _userService.GetByUsernameAsync(Arg.Any<string>()).Returns(user);
         _userManager.FindByNameAsync(Arg.Any<string>()).Returns(user);
+        _userManager.IsLockedOutAsync(Arg.Any<EformUser>()).Returns(locked);
+        // Behaves like the stock check: a locked account is refused before any hash,
+        // every other account costs one verification of its own hash.
         _signInManager.CheckPasswordSignInAsync(Arg.Any<EformUser>(), Arg.Any<string>(), Arg.Any<bool>())
-            .Returns(SignInResult.Failed);
+            .Returns(call =>
+            {
+                if (locked)
+                {
+                    return SignInResult.LockedOut;
+                }
+
+                var checkedUser = call.Arg<EformUser>();
+                return _hasher.VerifyHashedPassword(checkedUser, checkedUser.PasswordHash, call.ArgAt<string>(1))
+                       == PasswordVerificationResult.Failed
+                    ? SignInResult.Failed
+                    : SignInResult.Success;
+            });
+    }
+
+    private async Task<string> Call(Endpoint endpoint, LoginModel login) => endpoint == Endpoint.Token
+        ? JsonSerializer.Serialize(await _authService.AuthenticateUser(login))
+        : JsonSerializer.Serialize(await _authService.GetGoogleAuthenticator(login));
+
+    [Test]
+    public async Task EveryRefusal_CostsExactlyOneVerification(
+        [Values] Endpoint endpoint, [Values] Account account)
+    {
+        Given(account);
+
+        await Call(endpoint, Login());
+
+        Assert.That(_hasher.Verifications, Is.EqualTo(1),
+            "every refusal must cost one hash verification, or response time tells the accounts apart");
     }
 
     [Test]
-    public async Task AuthenticateUser_UnknownUsername_VerifiesOnePassword()
+    public async Task EveryRefusal_AnswersLikeAnUnknownUsername(
+        [Values] Endpoint endpoint, [Values(Account.WrongPassword, Account.LockedOut, Account.Inactive)] Account account)
     {
-        GivenUnknownUser();
+        Given(account);
+        var refused = await Call(endpoint, Login());
 
-        var result = await _authService.AuthenticateUser(Login());
+        Given(Account.Unknown);
+        var unknown = await Call(endpoint, Login());
 
-        Assert.That(result.Success, Is.False);
-        Assert.That(_hasher.Verifications, Is.EqualTo(1),
-            "an unknown username must cost one hash verification, like an existing one");
+        Assert.That(refused, Is.EqualTo(unknown));
     }
 
     [Test]
-    public async Task GetGoogleAuthenticator_UnknownUsername_VerifiesOnePassword()
+    public async Task LockedOutAccount_IsNotCheckedOrCounted([Values] Endpoint endpoint)
     {
-        GivenUnknownUser();
+        Given(Account.LockedOut);
 
-        var result = await _authService.GetGoogleAuthenticator(Login());
+        await Call(endpoint, Login());
 
-        Assert.That(result.Success, Is.False);
-        Assert.That(_hasher.Verifications, Is.EqualTo(1),
-            "an unknown username must cost one hash verification, like an existing one");
+        // The stock check refuses a locked account without counting a failure, so skipping it
+        // leaves lockout counting exactly as it was.
+        await _signInManager.DidNotReceive()
+            .CheckPasswordSignInAsync(Arg.Any<EformUser>(), Arg.Any<string>(), Arg.Any<bool>());
+        await _userManager.DidNotReceive().AccessFailedAsync(Arg.Any<EformUser>());
     }
 
+    [Test]
+    public async Task ExistingAccount_IsNotAlsoVerifiedAgainstTheDummyHash([Values] Endpoint endpoint)
+    {
+        Given(Account.WrongPassword);
+
+        await Call(endpoint, Login());
+
+        // One verification, and it is the sign-in manager's; a second, dummy one would make
+        // existing usernames the slow ones instead.
+        Assert.That(_hasher.Verifications, Is.EqualTo(1));
+        await _signInManager.Received(1).CheckPasswordSignInAsync(Arg.Any<EformUser>(), Guess, true);
+    }
+
+    // Only the 2FA-key endpoint: the login refuses an empty password before any lookup,
+    // the same way for every username.
     [Test]
     public async Task GetGoogleAuthenticator_UnknownUsernameWithoutPassword_StillRefusesQuietly()
     {
-        GivenUnknownUser();
+        Given(Account.Unknown);
 
         var result = await _authService.GetGoogleAuthenticator(Login(guess: null));
 
         Assert.That(result.Success, Is.False);
         Assert.That(_hasher.Verifications, Is.EqualTo(1));
-    }
-
-    [Test]
-    public async Task ExistingUsername_IsNotVerifiedAgainstTheDummyHash()
-    {
-        GivenExistingUserWithAnotherPassword();
-
-        await _authService.AuthenticateUser(Login());
-        await _authService.GetGoogleAuthenticator(Login());
-
-        // The sign-in manager does the real check for an existing user; a second, dummy
-        // verification would make existing usernames the slow ones instead.
-        Assert.That(_hasher.Verifications, Is.Zero);
-        await _signInManager.Received(2).CheckPasswordSignInAsync(Arg.Any<EformUser>(), Guess, true);
-    }
-
-    [Test]
-    public async Task AuthenticateUser_UnknownUsernameAndWrongPassword_GetTheSameResponse()
-    {
-        GivenExistingUserWithAnotherPassword();
-        var wrongPassword = JsonSerializer.Serialize(await _authService.AuthenticateUser(Login()));
-
-        GivenUnknownUser();
-        var unknown = JsonSerializer.Serialize(await _authService.AuthenticateUser(Login()));
-
-        Assert.That(unknown, Is.EqualTo(wrongPassword));
-    }
-
-    [Test]
-    public async Task GetGoogleAuthenticator_UnknownUsernameAndWrongPassword_GetTheSameResponse()
-    {
-        GivenExistingUserWithAnotherPassword();
-        var wrongPassword = JsonSerializer.Serialize(await _authService.GetGoogleAuthenticator(Login()));
-
-        GivenUnknownUser();
-        var unknown = JsonSerializer.Serialize(await _authService.GetGoogleAuthenticator(Login()));
-
-        Assert.That(unknown, Is.EqualTo(wrongPassword));
     }
 }

@@ -74,7 +74,10 @@ public class AuthService(
 
         var user = await userService.GetByUsernameAsync(model.Username);
 
-        if (user == null)
+        // A locked account is refused by the sign-in manager before any hash is computed, so
+        // it pays the dummy hash here like an unknown one; skipping the check changes no
+        // lockout count, since a locked account is never counted (#8259).
+        if (user == null || await userManager.IsLockedOutAsync(user))
         {
             VerifyAgainstDummyHash(model.Password);
             return InvalidCredentialsResult<EformAuthorizeResult>();
@@ -424,7 +427,10 @@ public class AuthService(
 
         // This endpoint is anonymous and confirms a username/password pair, so a disabled
         // account has to be refused here too, or it stays a working credential oracle.
-        if (user == null)
+        // A locked account is refused by the sign-in manager before any hash is computed, so
+        // it pays the dummy hash here like an unknown one; skipping the check changes no
+        // lockout count, since a locked account is never counted (#8259).
+        if (user == null || await userManager.IsLockedOutAsync(user))
         {
             VerifyAgainstDummyHash(loginModel.Password);
             return InvalidCredentialsResult<GoogleAuthenticatorModel>();
