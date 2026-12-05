@@ -19,6 +19,29 @@ export interface ContactRefusalText {
 /** Fallback wait when a send answers without a resend time: the portal's 1 send per 60 s per target. */
 const DEFAULT_RESEND_SECONDS = 60;
 
+/**
+ * A typed phone as my.microting.com reads it (the portal's CentralAccountService.ToLoginPhone): spaces and
+ * dashes dropped, a leading 00 read as +; then either international (+, a non-zero digit, 8-16 characters
+ * in all) or eight digits not starting with 0 as a Danish number. Anything else is null.
+ */
+export function toLoginPhone(phone: string | null | undefined): string | null {
+  let compact = (phone ?? '').replace(/[\s-]/g, '');
+  const eightDigits = /^[1-9]\d{7}$/.test(compact);
+  if (compact.startsWith('00')) {
+    compact = '+' + compact.slice(2);
+  }
+  if (/^\+[1-9]\d{6,14}$/.test(compact)) {
+    return compact;
+  }
+  return eightDigits ? '+45' + compact : null;
+}
+
+/** A Danish E.164 number in pairs ("+45 12 34 56 78"); any other value as given. */
+export function formatPhone(phone: string | null | undefined): string | null {
+  const danish = /^\+45(\d{8})$/.exec(phone ?? '');
+  return danish ? '+45 ' + danish[1].replace(/(\d{2})(?=\d)/g, '$1 ') : phone ?? null;
+}
+
 export function contactRefusalText(
   reason: string | null | undefined,
   resendInSeconds?: number | null,
@@ -95,14 +118,20 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
   }
 
   get shownValue(): string | null {
-    return this.confirmedTarget ?? this.value;
+    const value = this.confirmedTarget ?? this.value;
+    return this.isSms ? formatPhone(value) : value;
+  }
+
+  get shownSentTo(): string | null {
+    return this.isSms ? formatPhone(this.sentTo) : this.sentTo;
   }
 
   ngOnChanges(): void {
     if (this.sentTo === null && !this.editing) {
       this.target = this.value ?? '';
     }
-    if (this.isConfirmed && this.confirmedTarget === this.value) {
+    // The reloaded status mirrors the confirmed number: from here the status speaks for itself.
+    if (this.confirmedTarget !== null && this.confirmedTarget === this.normalised(this.value)) {
       this.confirmedTarget = null;
     }
   }
@@ -112,8 +141,13 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
   }
 
   send(): void {
-    const target = this.isSms ? this.target.trim() : this.value ?? '';
-    if (!target || this.busy || this.resendIn > 0) {
+    if (this.busy || this.resendIn > 0 || (this.isSms ? !this.target.trim() : !this.value)) {
+      return;
+    }
+    // The number goes out as the portal will store it, so sentTo and the reloaded status compare equal.
+    const target = this.normalised(this.isSms ? this.target : this.value);
+    if (!target) {
+      this.error = contactRefusalText('ContactInvalidTarget');
       return;
     }
     this.busy = true;
@@ -175,6 +209,10 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
     this.confirmedTarget = null;
     this.editing = true;
     this.error = null;
+  }
+
+  private normalised(value: string | null): string | null {
+    return this.isSms ? toLoginPhone(value) : value;
   }
 
   /** Back to the idle row. A running resend countdown keeps going: the portal's wait does too. */

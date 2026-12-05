@@ -8,6 +8,21 @@
   gap: 12px;
 }
 
+// .helper and .mono exist only under body.theme-workspace; the same look here in the eForm theme too.
+.contact-verification,
+.login-methods {
+  .helper {
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--md-on-surface-variant);
+  }
+
+  .mono {
+    font-family: var(--font-family-mono);
+    font-feature-settings: "tnum" 1, "calt" 0;
+  }
+}
+
 .contact-verification__field {
   width: 260px;
   max-width: 100%;
@@ -54,7 +69,7 @@
   padding: 0;
   list-style: none;
   border: 1px solid var(--md-surface-variant);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .login-methods__row {

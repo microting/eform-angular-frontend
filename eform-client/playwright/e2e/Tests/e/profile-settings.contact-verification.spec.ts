@@ -105,7 +105,7 @@ test.describe('Profile settings - contact verification', () => {
     await page.locator('#contact-sms-send').click();
 
     await expect(page.locator('#contact-sms-sent')).toHaveText(
-      'Koden er sendt til +4512345678. Den gælder i 10 minutter.');
+      'Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
     await expect(page.locator('#contact-sms-resend')).toHaveText(/Send igen om \d+ s/);
     await expect(page.locator('#contact-sms-resend')).toBeDisabled();
 
@@ -118,7 +118,7 @@ test.describe('Profile settings - contact verification', () => {
     await page.locator('#contact-sms-code').fill('482913');
     await page.locator('#contact-sms-confirm').click();
     await expect(page.locator('#contact-sms-confirmed')).toContainText('Bekræftet');
-    await expect(page.locator('#contact-sms-value')).toHaveText('+4512345678');
+    await expect(page.locator('#contact-sms-value')).toHaveText('+45 12 34 56 78');
     await expect(page.locator('#contact-sms-change')).toContainText('Skift nummer');
 
     expect(posted).toEqual([

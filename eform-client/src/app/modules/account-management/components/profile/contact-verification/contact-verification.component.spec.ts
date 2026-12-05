@@ -5,7 +5,12 @@ import {Observable, of} from 'rxjs';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {da} from 'src/assets/i18n/da';
 import {ContactVerificationService} from 'src/app/common/services/account/contact-verification.service';
-import {ContactVerificationComponent, contactRefusalText} from './contact-verification.component';
+import {
+  ContactVerificationComponent,
+  contactRefusalText,
+  formatPhone,
+  toLoginPhone,
+} from './contact-verification.component';
 
 describe('ContactVerificationComponent', () => {
   afterEach(() => vi.useRealTimers());
@@ -69,7 +74,7 @@ describe('ContactVerificationComponent', () => {
     expect(sendCode).toHaveBeenCalledWith('sms', '+4512345678');
     expect(q('#contact-sms-code')).not.toBeNull();
     expect(text('mat-label')).toBe('Kode fra SMS');
-    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +4512345678. Den gælder i 10 minutter.');
+    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
     expect(text('#contact-sms-resend')).toBe('Send igen om 60 s');
     expect((q('#contact-sms-resend') as HTMLButtonElement).disabled).toBe(true);
     vi.advanceTimersByTime(12_000);
@@ -85,7 +90,47 @@ describe('ContactVerificationComponent', () => {
     const {type, click, sendCode} = setup({channel: 'sms', value: null});
     type('#contact-sms-target', ' 12 34 56 78 ');
     click('#contact-sms-send');
-    expect(sendCode).toHaveBeenCalledWith('sms', '12 34 56 78');
+    expect(sendCode).toHaveBeenCalledWith('sms', '+4512345678');
+  });
+
+  it('sms_TypedLocalNumber_IsSentAndConfirmedAsE164_AndMatchesTheReloadedStatus', () => {
+    const {fixture, text, type, click, confirm} = setup({channel: 'sms', value: null});
+    type('#contact-sms-target', '12 34 56 78');
+    click('#contact-sms-send');
+    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
+    type('#contact-sms-code', '482913');
+    click('#contact-sms-confirm');
+    expect(confirm).toHaveBeenCalledWith('sms', '+4512345678', '482913');
+    expect(text('#contact-sms-value')).toBe('+45 12 34 56 78');
+    // The page reloads the status; the portal mirrored the number back.
+    fixture.componentRef.setInput('value', '+4512345678');
+    fixture.componentRef.setInput('isConfirmed', true);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.confirmedTarget).toBeNull();
+    expect(text('#contact-sms-value')).toBe('+45 12 34 56 78');
+    expect(text('#contact-sms-confirmed')).toBe('Bekræftet');
+  });
+
+  it('sms_NotANumber_ShowsInvalid_AndSendsNothing', () => {
+    const {type, click, text, sendCode} = setup({channel: 'sms', value: null});
+    type('#contact-sms-target', '1234');
+    click('#contact-sms-send');
+    expect(sendCode).not.toHaveBeenCalled();
+    expect(text('#contact-sms-error')).toBe('Nummeret eller adressen er ikke gyldig.');
+  });
+
+  it('toLoginPhone_ReadsANumberAsThePortalDoes', () => {
+    expect(toLoginPhone('12 34 56 78')).toBe('+4512345678');
+    expect(toLoginPhone('12-34-56-78')).toBe('+4512345678');
+    expect(toLoginPhone('+45 12 34 56 78')).toBe('+4512345678');
+    expect(toLoginPhone('0046 70 123 45 67')).toBe('+46701234567');
+    expect(toLoginPhone('+4512345678901234')).toBeNull(); // 17 characters
+    expect(toLoginPhone('02345678')).toBeNull();
+    expect(toLoginPhone('1234567')).toBeNull();
+    expect(toLoginPhone('+0512345678')).toBeNull();
+    expect(toLoginPhone('')).toBeNull();
+    expect(formatPhone('+4512345678')).toBe('+45 12 34 56 78');
+    expect(formatPhone('+46701234567')).toBe('+46701234567');
   });
 
   it('sms_EmptyNumber_SendIsDisabled_AndSendsNothing', () => {
@@ -103,7 +148,7 @@ describe('ContactVerificationComponent', () => {
     expect(confirm).toHaveBeenCalledWith('sms', '+4512345678', '482913');
     expect(confirmed).toHaveBeenCalledTimes(1);
     expect(text('#contact-sms-confirmed')).toBe('Bekræftet');
-    expect(text('#contact-sms-value')).toBe('+4512345678');
+    expect(text('#contact-sms-value')).toBe('+45 12 34 56 78');
     expect(text('#contact-sms-change')).toBe('Skift nummer');
     expect(q('#contact-sms-code')).toBeNull();
   });
