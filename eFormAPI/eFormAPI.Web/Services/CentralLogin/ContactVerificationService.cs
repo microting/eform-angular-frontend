@@ -203,13 +203,18 @@ public sealed class ContactVerificationService(
     /// The target as my.microting.com gets it, or null when it is not acceptable: sms, a number in E.164;
     /// email, the user's own address and no other.
     /// </summary>
-    private string? Target(EformUser user, string? channel, string? target) => channel switch
+    private string? Target(EformUser user, string? channel, string? value)
     {
-        ContactChannels.Sms => ToE164(target),
-        ContactChannels.Email when !string.IsNullOrWhiteSpace(target) && !string.IsNullOrWhiteSpace(user.Email)
-                                   && Normalize(target) == Normalize(user.Email) => user.Email,
-        _ => null,
-    };
+        if (channel == ContactChannels.Sms)
+        {
+            return ToE164(value);
+        }
+
+        return channel == ContactChannels.Email && !string.IsNullOrWhiteSpace(value) && !string.IsNullOrWhiteSpace(user.Email)
+               && Normalize(value) == Normalize(user.Email)
+            ? user.Email
+            : null;
+    }
 
     /// <summary>
     /// E.164 as my.microting.com stores it (CentralAccountService.ToE164), and 8 digits alone are a Danish

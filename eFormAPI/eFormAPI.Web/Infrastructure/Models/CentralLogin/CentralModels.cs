@@ -167,8 +167,8 @@ public readonly record struct CentralContactReply(
 /// <summary>The contact channels: <c>sms</c> (the phone) and <c>email</c>.</summary>
 public static class ContactChannels
 {
-    public const string Sms = "sms";
-    public const string Email = "email";
+    public static readonly string Sms = "sms";
+    public static readonly string Email = "email";
 }
 
 /// <summary>
@@ -178,16 +178,16 @@ public static class ContactChannels
 public static class ContactReasons
 {
     /// <summary>Local mode, no central account, or no such user.</summary>
-    public const string NotLinked = "ContactNotLinked";
+    public static readonly string NotLinked = "ContactNotLinked";
 
     /// <summary>Unknown channel, a number that is not one, or an e-mail other than the user's own.</summary>
-    public const string InvalidTarget = "ContactInvalidTarget";
+    public static readonly string InvalidTarget = "ContactInvalidTarget";
 
     /// <summary>my.microting.com did not answer, or gave no reason.</summary>
-    public const string SendFailed = "ContactSendFailed";
+    public static readonly string SendFailed = "ContactSendFailed";
 
     /// <summary>GET status: my.microting.com did not answer.</summary>
-    public const string StatusUnavailable = "CentralStatusUnavailable";
+    public static readonly string StatusUnavailable = "CentralStatusUnavailable";
 }
 
 /// <summary>POST api/account/contact/send-code: always the signed-in user.</summary>
