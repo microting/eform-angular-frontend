@@ -28,6 +28,7 @@ import {snakeToCamel} from 'src/app/common/helpers';
 import {filter, tap} from 'rxjs/operators';
 import {translates} from 'src/assets/i18n/translates';
 import {Platform} from '@angular/cdk/platform';
+import {centralSignedOutUrl, clearCentralLoginOrigin, takeCentralLoginOrigin} from 'src/app/modules/auth/central-state';
 
 @Injectable({providedIn: 'root'})
 export class AuthStateService {
@@ -42,6 +43,7 @@ export class AuthStateService {
   private dateLocale = inject<BehaviorSubject<string | Locale | null>>(MAT_DATE_LOCALE);
 
   private isRefreshing = false;
+  private leavingApp = false;
   // Locale code (LanguageCode), not the Languages DB id: ids are not stable across installs (#8141).
   private currentLocale = 'da';
   private claims: UserClaimsModel;
@@ -77,6 +79,9 @@ export class AuthStateService {
    * Shared by the password login and the delegated (portal-federated) sign-in.
    */
   completeLogin(response: AuthResponseModel) {
+    // Any login starts unmarked; CentralComponent marks its own after this returns.
+    clearCentralLoginOrigin();
+    this.leavingApp = false;
     this.authStore.dispatch(loadAuthSuccess({
         token: {
           accessToken: response.accessToken,
@@ -191,7 +196,18 @@ export class AuthStateService {
     );
   }
 
-  logout() {
+  /**
+   * Returns true when the browser is leaving for the portal; later calls still clear the store but
+   * neither navigate inside the app nor redirect again, so nothing cancels the page load.
+   */
+  logout(): boolean {
+    if (this.leavingApp) {
+      // Still clear the session in case the page stays; no navigation, no second redirect.
+      this.authStore.dispatch(logout());
+      return true;
+    }
+    // Read and cleared first, so a second logout() (or another tab) cannot redirect again.
+    const fromCentralLogin = takeCentralLoginOrigin();
     this.authStore.dispatch(logout());
     let userLocale: string = this.defaultLocale.locale;
     try {
@@ -201,9 +217,21 @@ export class AuthStateService {
     }
     this.updateCurrentUserLocaleAndDarkTheme(userLocale, false); // update locale to default locale and theme
     this.updateThemeMode('system'); // the sign-in page follows the OS, not the previous user
+    if (fromCentralLogin) {
+      // Full page load to the portal, which ends its own session too (another origin, so not the Router).
+      this.leavingApp = true;
+      this.assignLocation(centralSignedOutUrl());
+      return true;
+    }
     this.authStore.select(selectIsCmsEnabled).pipe(take(1)).subscribe(isCmsEnabled => {
       this.router.navigate([isCmsEnabled ? '/landing' : '/auth']).then();
     });
+    return false;
+  }
+
+  /** Seam for tests. */
+  protected assignLocation(url: string): void {
+    window.location.assign(url);
   }
 
   isConnectionStringExist() {

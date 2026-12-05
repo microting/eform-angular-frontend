@@ -1,10 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {TestBed} from '@angular/core/testing';
 import {Router} from '@angular/router';
 import {MAT_DATE_LOCALE} from '@angular/material/core';
 import {TranslateService} from '@ngx-translate/core';
 import {provideMockStore} from '@ngrx/store/testing';
-import {BehaviorSubject} from 'rxjs';
+import {BehaviorSubject, of} from 'rxjs';
 import {de, enUS, pt} from 'date-fns/locale';
 import {AuthStateService} from './auth-state.service';
 import {AppSettingsService, AuthService, LocaleService, UserSettingsService} from 'src/app/common/services';
@@ -16,6 +16,10 @@ import {
   selectCurrentUserLanguageId,
   selectCurrentUserLocale,
 } from 'src/app/state/auth/auth.selector';
+import {Store} from '@ngrx/store';
+import {logout} from 'src/app/state/auth/auth.actions';
+import {selectIsCmsEnabled} from 'src/app/state/cms';
+import {CENTRAL_LOGIN_ORIGIN_STORAGE_KEY, markCentralLoginOrigin} from 'src/app/modules/auth/central-state';
 
 /**
  * Issue #8141: Languages ids are AUTO_INCREMENT-seeded, so on a Galera tenant Dansk=3,
@@ -75,5 +79,93 @@ describe('AuthStateService.dateFnsLocale (shifted Languages ids, #8141)', () => 
 
   it('keeps a full regional code such as "pt-PT" as is', () => {
     expect(serviceFor({locale: 'pt-PT', languageId: 13}).dateFnsLocale).toBe(pt);
+  });
+});
+
+describe('AuthStateService central login mark', () => {
+  let navigate: ReturnType<typeof vi.fn>;
+  let service: AuthStateService;
+  let assign: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    navigate = vi.fn().mockResolvedValue(true);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        AuthStateService,
+        provideMockStore({
+          selectors: [
+            {selector: selectAuthIsAuth, value: true},
+            {selector: selectConnectionStringExists, value: true},
+            {selector: selectCurrentUserClaims, value: {}},
+            {selector: selectCurrentUserLocale, value: 'da'},
+            {selector: selectCurrentUserLanguageId, value: 3},
+            {selector: selectIsCmsEnabled, value: false},
+          ],
+        }),
+        {provide: AuthService, useValue: {obtainUserClaims: () => of({})}},
+        {provide: TranslateService, useValue: {use: () => undefined}},
+        {provide: LocaleService, useValue: {initCookies: () => undefined}},
+        {provide: Router, useValue: {navigate}},
+        {provide: UserSettingsService, useValue: {getUserSettings: () => of({model: {locale: 'da', loginRedirectUrl: null}})}},
+        {provide: AppSettingsService, useValue: {}},
+        {provide: MAT_DATE_LOCALE, useValue: new BehaviorSubject(null)},
+      ],
+    });
+    service = TestBed.inject(AuthStateService);
+    assign = vi.spyOn(service as unknown as {assignLocation: (url: string) => void}, 'assignLocation')
+      .mockImplementation(() => undefined) as unknown as ReturnType<typeof vi.fn>;
+  });
+
+  it('sends a marked user to the portal signed-out page with a full page load, and clears the mark', () => {
+    markCentralLoginOrigin();
+    service.logout();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith('https://my.microting.com/p/my-microting-pn/central/signed-out');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('after the portal redirect, a second logout() still clears the store but neither navigates nor redirects', () => {
+    const dispatch = vi.spyOn(TestBed.inject(Store), 'dispatch');
+    markCentralLoginOrigin();
+    expect(service.logout()).toBe(true);
+    // Even a mark set again (another tab) must not trigger a second redirect or any navigation.
+    markCentralLoginOrigin();
+    expect(service.logout()).toBe(true);
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(dispatch.mock.calls.filter(([a]) => (a as unknown as {type: string}).type === logout().type).length).toBe(2);
+  });
+
+  it('a new login resets the flag: a later unmarked logout() navigates to /auth again', () => {
+    markCentralLoginOrigin();
+    service.logout();
+    service.completeLogin({accessToken: 't', tokenType: 'bearer', expiresIn: 1, role: 'admin'} as never);
+    navigate.mockClear();
+    service.logout();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/auth']);
+  });
+
+  it('keeps the normal /auth navigation when there is no mark', () => {
+    service.logout();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/auth']);
+  });
+
+  it('clears a stale mark on any other successful login (local password, delegated)', () => {
+    markCentralLoginOrigin();
+    service.completeLogin({accessToken: 't', tokenType: 'bearer', expiresIn: 1, role: 'admin'} as never);
+
+    expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).toBeNull();
+    service.logout();
+    expect(assign).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/auth']);
   });
 });
