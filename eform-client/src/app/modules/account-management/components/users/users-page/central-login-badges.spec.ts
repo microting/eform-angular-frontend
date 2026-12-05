@@ -47,6 +47,8 @@ describe('contact marks', () => {
     expect(emailMark('new@example.org', status)).toBe('unconfirmed');
     expect(emailMark('jane.doe@example.org', {...status, emailConfirmed: false})).toBe('unconfirmed');
     expect(emailMark('', status)).toBeNull();
+    expect(emailMark('jane.doe@example.org', {...status, email: null})).toBeNull();
+    expect(emailMark('jane.doe@example.org', {...status, email: ' '})).toBeNull();
   });
 
   it('marks a phone confirmed or not, and nothing without a number', () => {

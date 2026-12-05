@@ -49,13 +49,13 @@ interface ContactStatus {
 
 /**
  * The row's e-mail mark. A confirmation counts only for the address the row shows now, so a changed
- * address is never marked confirmed; no mark at all when there is no address.
+ * address is never marked confirmed; no mark at all when the row or the status has no address.
  */
 export function emailMark(rowEmail: string | null | undefined, status: ContactStatus): ContactMark {
-  if (!rowEmail?.trim()) {
+  if (!rowEmail?.trim() || !status.email?.trim()) {
     return null;
   }
-  const same = rowEmail.trim().toLowerCase() === (status.email ?? '').trim().toLowerCase();
+  const same = rowEmail.trim().toLowerCase() === status.email.trim().toLowerCase();
   return same && status.emailConfirmed ? 'confirmed' : 'unconfirmed';
 }
 

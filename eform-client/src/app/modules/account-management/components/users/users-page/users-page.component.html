@@ -150,13 +150,20 @@
   <!-- ✓ for a confirmed contact value, "Ikke bekræftet" for an unconfirmed one; `label` prefixes the word. -->
   <ng-template #markTpl let-mark let-label="label" let-id="id">
     @if (mark === 'confirmed') {
-      <span class="contact-chip contact-chip--ok" [id]="id" [attr.aria-label]="'Confirmed' | translate">
-        @if (label) {{{ label | translate }}}
+      <span class="contact-chip contact-chip--ok" [id]="id" role="img"
+            [attr.aria-label]="(label ? (label | translate) + ': ' : '') + ('Confirmed' | translate)">
+        @if (label) {
+          <span>{{ label | translate }}</span>
+        }
         <mat-icon aria-hidden="true">check</mat-icon>
       </span>
     } @else {
-      <span class="contact-chip contact-chip--none" [id]="id">
-        @if (label) {{{ label | translate }}: }{{ 'Not confirmed' | translate }}
+      <span class="contact-chip contact-chip--none" [id]="id" role="img"
+            [attr.aria-label]="(label ? (label | translate) + ': ' : '') + ('Not confirmed' | translate)">
+        @if (label) {
+          <span>{{ label | translate }}:</span>
+        }
+        <span>{{ 'Not confirmed' | translate }}</span>
       </span>
     }
   </ng-template>
