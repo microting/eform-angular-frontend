@@ -43,6 +43,7 @@ export class AuthStateService {
   private dateLocale = inject<BehaviorSubject<string | Locale | null>>(MAT_DATE_LOCALE);
 
   private isRefreshing = false;
+  private leavingApp = false;
   // Locale code (LanguageCode), not the Languages DB id: ids are not stable across installs (#8141).
   private currentLocale = 'da';
   private claims: UserClaimsModel;
@@ -194,7 +195,14 @@ export class AuthStateService {
     );
   }
 
-  logout() {
+  /**
+   * Returns true when the browser is leaving for the portal; every later call is then a no-op,
+   * so nothing can navigate inside the app and cancel the page load.
+   */
+  logout(): boolean {
+    if (this.leavingApp) {
+      return true;
+    }
     // Read and cleared first, so a second logout() (or another tab) cannot redirect again.
     const fromCentralLogin = takeCentralLoginOrigin();
     this.authStore.dispatch(logout());
@@ -208,12 +216,14 @@ export class AuthStateService {
     this.updateThemeMode('system'); // the sign-in page follows the OS, not the previous user
     if (fromCentralLogin) {
       // Full page load to the portal, which ends its own session too (another origin, so not the Router).
+      this.leavingApp = true;
       this.assignLocation(centralSignedOutUrl());
-      return;
+      return true;
     }
     this.authStore.select(selectIsCmsEnabled).pipe(take(1)).subscribe(isCmsEnabled => {
       this.router.navigate([isCmsEnabled ? '/landing' : '/auth']).then();
     });
+    return false;
   }
 
   /** Seam for tests. */

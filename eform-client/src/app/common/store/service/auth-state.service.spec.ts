@@ -135,6 +135,17 @@ describe('AuthStateService central login mark', () => {
     expect(navigate).toHaveBeenCalledWith(['/auth']);
   });
 
+  it('does nothing on a logout() after the portal redirect, and reports it is leaving', () => {
+    markCentralLoginOrigin();
+    expect(service.logout()).toBe(true);
+    // Even a mark set again (another tab) must not trigger a second redirect or any navigation.
+    markCentralLoginOrigin();
+    expect(service.logout()).toBe(true);
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('keeps the normal /auth navigation when there is no mark', () => {
     service.logout();
 
