@@ -128,15 +128,6 @@ describe('AuthStateService central login mark', () => {
     expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).toBeNull();
   });
 
-  it('only redirects once: a second logout() goes the normal way', () => {
-    markCentralLoginOrigin();
-    service.logout();
-    service.logout();
-
-    expect(assign).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(['/auth']);
-  });
-
   it('after the portal redirect, a second logout() still clears the store but neither navigates nor redirects', () => {
     const dispatch = vi.spyOn(TestBed.inject(Store), 'dispatch');
     markCentralLoginOrigin();
@@ -147,7 +138,7 @@ describe('AuthStateService central login mark', () => {
 
     expect(assign).toHaveBeenCalledTimes(1);
     expect(navigate).not.toHaveBeenCalled();
-    expect(dispatch.mock.calls.filter(([a]) => (a as {type: string}).type === logout().type).length).toBe(2);
+    expect(dispatch.mock.calls.filter(([a]) => (a as unknown as {type: string}).type === logout().type).length).toBe(2);
   });
 
   it('a new login resets the flag: a later unmarked logout() navigates to /auth again', () => {
