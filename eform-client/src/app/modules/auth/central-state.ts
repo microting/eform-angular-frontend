@@ -42,3 +42,47 @@ export const CENTRAL_PROFILE_PATH = '/p/my-microting-pn/central/profile';
 export function centralProfileUrl(): string {
   return `${PORTAL_BASE_URL}${CENTRAL_PROFILE_PATH}`;
 }
+
+/**
+ * The portal page that ends the portal's own session and then shows its login page. Wire contract
+ * with the portal repository; no parameters.
+ */
+export const CENTRAL_SIGNED_OUT_PATH = '/p/my-microting-pn/central/signed-out';
+
+export function centralSignedOutUrl(): string {
+  return `${PORTAL_BASE_URL}${CENTRAL_SIGNED_OUT_PATH}`;
+}
+
+/**
+ * Marks this browser's tenant session as one that came from a my.microting.com login, so logout
+ * can end the portal session too. localStorage, so every tab of the session agrees. Unlike the
+ * sign-in state it must outlive a tab.
+ */
+export const CENTRAL_LOGIN_ORIGIN_STORAGE_KEY = 'centralLoginOrigin';
+
+export function markCentralLoginOrigin(): void {
+  try {
+    localStorage.setItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY, '1');
+  } catch {
+    // Storage blocked: logout then behaves as for a local login.
+  }
+}
+
+export function clearCentralLoginOrigin(): void {
+  try {
+    localStorage.removeItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY);
+  } catch {
+    // Nothing to clear if storage is unavailable.
+  }
+}
+
+/** One-shot read: returns whether the mark was set and always clears it. */
+export function takeCentralLoginOrigin(): boolean {
+  try {
+    const marked = localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY) !== null;
+    localStorage.removeItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY);
+    return marked;
+  } catch {
+    return false;
+  }
+}

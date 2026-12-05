@@ -28,6 +28,7 @@ import {snakeToCamel} from 'src/app/common/helpers';
 import {filter, tap} from 'rxjs/operators';
 import {translates} from 'src/assets/i18n/translates';
 import {Platform} from '@angular/cdk/platform';
+import {centralSignedOutUrl, clearCentralLoginOrigin, takeCentralLoginOrigin} from 'src/app/modules/auth/central-state';
 
 @Injectable({providedIn: 'root'})
 export class AuthStateService {
@@ -77,6 +78,8 @@ export class AuthStateService {
    * Shared by the password login and the delegated (portal-federated) sign-in.
    */
   completeLogin(response: AuthResponseModel) {
+    // Any login starts unmarked; CentralComponent marks its own after this returns.
+    clearCentralLoginOrigin();
     this.authStore.dispatch(loadAuthSuccess({
         token: {
           accessToken: response.accessToken,
@@ -192,6 +195,8 @@ export class AuthStateService {
   }
 
   logout() {
+    // Read and cleared first, so a second logout() (or another tab) cannot redirect again.
+    const fromCentralLogin = takeCentralLoginOrigin();
     this.authStore.dispatch(logout());
     let userLocale: string = this.defaultLocale.locale;
     try {
@@ -201,9 +206,19 @@ export class AuthStateService {
     }
     this.updateCurrentUserLocaleAndDarkTheme(userLocale, false); // update locale to default locale and theme
     this.updateThemeMode('system'); // the sign-in page follows the OS, not the previous user
+    if (fromCentralLogin) {
+      // Full page load to the portal, which ends its own session too (another origin, so not the Router).
+      this.assignLocation(centralSignedOutUrl());
+      return;
+    }
     this.authStore.select(selectIsCmsEnabled).pipe(take(1)).subscribe(isCmsEnabled => {
       this.router.navigate([isCmsEnabled ? '/landing' : '/auth']).then();
     });
+  }
+
+  /** Seam for tests. */
+  protected assignLocation(url: string): void {
+    window.location.assign(url);
   }
 
   isConnectionStringExist() {

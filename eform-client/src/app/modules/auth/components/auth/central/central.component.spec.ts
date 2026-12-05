@@ -11,7 +11,7 @@ import {AuthService} from 'src/app/common/services';
 import {AuthStateService} from 'src/app/common/store';
 import {logout} from 'src/app/state/auth/auth.actions';
 import {captureDelegatedAssertion, resetDelegatedAssertion} from '../../../delegated-assertion';
-import {CENTRAL_STATE_STORAGE_KEY} from '../../../central-state';
+import {CENTRAL_LOGIN_ORIGIN_STORAGE_KEY, CENTRAL_STATE_STORAGE_KEY} from '../../../central-state';
 import {DELEGATED_STATE_STORAGE_KEY} from '../../../delegated-state';
 import {assertionWithState} from '../../../assertion.spec-util';
 
@@ -46,6 +46,7 @@ describe('CentralComponent', () => {
   beforeEach(() => {
     resetDelegatedAssertion();
     sessionStorage.clear();
+    localStorage.clear();
     authService = {loginCentral: vi.fn().mockReturnValue(of(token)), loginDelegated: vi.fn()};
     events = [];
     authState = {completeLogin: vi.fn().mockImplementation(() => events.push('completeLogin'))};
@@ -61,6 +62,30 @@ describe('CentralComponent', () => {
     expect(events).toEqual([`dispatch:${logout().type}`, 'completeLogin']);
     expect(fixture.componentInstance.refused).toBe(false);
     expect(window.location.hash).toBe('');
+  });
+
+  it('marks the session as a central login only after completeLogin has cleared any old mark', () => {
+    sessionStorage.setItem(CENTRAL_STATE_STORAGE_KEY, 'nonce-1');
+    authState.completeLogin.mockImplementation(() => {
+      events.push('completeLogin');
+      // What the real completeLogin does first.
+      localStorage.removeItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY);
+    });
+    create(`/auth/central#assertion=${assertionWithState('nonce-1')}`);
+
+    expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('does not mark the session when the server refuses or the state mismatches', () => {
+    sessionStorage.setItem(CENTRAL_STATE_STORAGE_KEY, 'nonce-1');
+    authService.loginCentral.mockReturnValue(throwError(() => new HttpErrorResponse({status: 401})));
+    create(`/auth/central#assertion=${assertionWithState('nonce-1')}`);
+    expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).toBeNull();
+
+    resetDelegatedAssertion();
+    sessionStorage.setItem(CENTRAL_STATE_STORAGE_KEY, 'nonce-1');
+    create(`/auth/central#assertion=${assertionWithState('nonce-attacker')}`);
+    expect(localStorage.getItem(CENTRAL_LOGIN_ORIGIN_STORAGE_KEY)).toBeNull();
   });
 
   it('refuses a mismatched state without posting, and offers retry and password login', () => {
