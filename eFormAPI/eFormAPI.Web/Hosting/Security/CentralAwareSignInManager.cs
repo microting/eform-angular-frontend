@@ -260,7 +260,8 @@ public class CentralAwareSignInManager(
         SecurityStamp = user.SecurityStamp ?? "",
         Email = user.Email,
         UserName = user.UserName,
-        PhoneNumber = user.PhoneNumber,
+        // The portal reads null as "no change" and only "" as clearing the number.
+        PhoneNumber = string.IsNullOrWhiteSpace(user.PhoneNumber) ? "" : user.PhoneNumber,
         FirstName = user.FirstName,
         LastName = user.LastName,
         TwoFactorEnabled = TwoFactorOn(user),

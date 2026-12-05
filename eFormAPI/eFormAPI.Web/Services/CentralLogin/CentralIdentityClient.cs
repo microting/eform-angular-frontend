@@ -89,6 +89,27 @@ public sealed class CentralIdentityClient(
         return merged;
     }
 
+    public Task<CentralContactReply> SendContactCodeAsync(int tenantUserId, string channel, string target,
+        CancellationToken ct)
+        => ContactAsync("contact/send-code",
+            new CentralContactSendRequest { TenantUserId = tenantUserId, Channel = channel, Target = target }, ct);
+
+    public Task<CentralContactReply> ConfirmContactAsync(int tenantUserId, string channel, string target,
+        string code, CancellationToken ct)
+        => ContactAsync("contact/confirm",
+            new CentralContactConfirmRequest
+            {
+                TenantUserId = tenantUserId, Channel = channel, Target = target, Code = code,
+            }, ct);
+
+    private async Task<CentralContactReply> ContactAsync(string path, object body, CancellationToken ct)
+    {
+        var reply = await SendAsync<CentralContactResponse>(HttpMethod.Post, path, body, ct, readRefusal: true);
+        var answer = reply.Body;
+        return new CentralContactReply(reply.Answered, answer is { Sent: true } or { Confirmed: true },
+            answer?.Reason, answer?.ResendInSeconds, answer?.TriesLeft);
+    }
+
     /// <summary>
     /// <paramref name="Body"/>: the parsed 2xx body, default on any failure.
     /// <paramref name="Answered"/>: my.microting.com sent a response below 500, other than 408 and 429 (a refusal included).
@@ -105,8 +126,10 @@ public sealed class CentralIdentityClient(
     /// <summary>
     /// Never throws: any failure (caller cancellation included) is a default body. No config, no customer number,
     /// connect error, timeout, 408, 429 and 5xx are also unanswered. Nothing sensitive is logged (path and status only).
+    /// <paramref name="readRefusal"/>: a 422's body is parsed too (the contact calls put their reason there).
     /// </summary>
-    private async Task<Reply<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    private async Task<Reply<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct,
+        bool readRefusal = false)
     {
         var options = identity.CurrentValue;
         if (string.IsNullOrWhiteSpace(options.ServerUrl) || string.IsNullOrWhiteSpace(options.ClientSecret))
@@ -138,7 +161,9 @@ public sealed class CentralIdentityClient(
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Central identity call {Path} returned {Status}", logPath, (int)response.StatusCode);
-                return new Reply<T>(default, answered);
+                return readRefusal && response.StatusCode == HttpStatusCode.UnprocessableEntity
+                    ? new Reply<T>(await response.Content.ReadFromJsonAsync<T>(Json, ct), true)
+                    : new Reply<T>(default, answered);
             }
 
             return new Reply<T>(await response.Content.ReadFromJsonAsync<T>(Json, ct), true);

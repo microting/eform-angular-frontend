@@ -38,7 +38,7 @@ import {
 } from 'src/app/state';
 import {format} from "date-fns";
 import { EformNewSubheaderComponent } from '../../../../../common/modules/eform-shared/components/eform-new-subheader/eform-new-subheader.component';
-import { NgIf, AsyncPipe } from '@angular/common';
+import { NgIf, NgTemplateOutlet, AsyncPipe } from '@angular/common';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -46,20 +46,22 @@ import { MatIconButton } from '@angular/material/button';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { EformPaginationComponent } from '../../../../../common/modules/eform-shared/components/eform-pagination/eform-pagination.component';
-import {centralLoginBadges, LoginBadge, withLoginColumn} from './central-login-badges';
+import {centralLoginBadges, ContactMark, emailMark, LoginBadge, phoneMark, withLoginColumn} from './central-login-badges';
 
 /** What the Login column shows for one linked user. */
 interface CentralLoginRow {
   badges: LoginBadge[];
   twoFactorEnabled: boolean;
   locked: boolean;
+  email: ContactMark;
+  phone: ContactMark;
 }
 
 @AutoUnsubscribe()
 @Component({
     selector: 'app-users-page',
     templateUrl: './users-page.component.html',
-    imports: [EformNewSubheaderComponent, NgIf, MatCheckbox, ReactiveFormsModule, FormsModule, MatTooltip, MtxGrid, MatIconButton, MatMenuTrigger, MatIcon, MatMenu, MatMenuItem, EformPaginationComponent, AsyncPipe, TranslatePipe]
+    imports: [EformNewSubheaderComponent, NgIf, MatCheckbox, ReactiveFormsModule, FormsModule, MatTooltip, MtxGrid, MatIconButton, MatMenuTrigger, MatIcon, MatMenu, MatMenuItem, EformPaginationComponent, AsyncPipe, NgTemplateOutlet, TranslatePipe]
 })
 export class UsersPageComponent implements OnInit, OnDestroy {
   private adminService = inject(AdminService);
@@ -213,9 +215,11 @@ export class UsersPageComponent implements OnInit, OnDestroy {
         this.centralLoginStatus = null;
         return;
       }
+      const rowEmails = new Map(this.userInfoModelList.entities.map((user) => [user.id, user.email]));
       this.centralLoginStatus = new Map(result.model.map((status) => [
         status.tenantUserId,
-        {badges: centralLoginBadges(status.methods), twoFactorEnabled: status.twoFactorEnabled, locked: status.locked},
+        {badges: centralLoginBadges(status.methods), twoFactorEnabled: status.twoFactorEnabled, locked: status.locked,
+          email: emailMark(rowEmails.get(status.tenantUserId), status), phone: phoneMark(status)},
       ]));
       this.tableHeaders = withLoginColumn(this.tableHeaders,
         {header: this.translateService.stream('Login method'), field: 'centralLogin', sortable: false});

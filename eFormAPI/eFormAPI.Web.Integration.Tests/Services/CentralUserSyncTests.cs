@@ -231,6 +231,24 @@ public class CentralUserSyncTests : DbTestFixture
     }
 
     [Test]
+    public async Task WorkerPhoneCleared_PushesEmptyPhone_SoTheCentralNumberIsCleared()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Shadow";
+        user.PhoneNumber = "+4512345678";
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+        Assert.That(Synced.Last().PhoneNumber, Is.EqualTo("+4512345678"));
+
+        user.PhoneNumber = null;
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+
+        var pushed = Synced.Last();
+        Assert.That(pushed.AccountId, Is.EqualTo(accountId));
+        // The portal reads null as "no change"; only "" clears the number.
+        Assert.That(pushed.PhoneNumber, Is.EqualTo(""));
+    }
+
+    [Test]
     public async Task UnwatchedChange_NoPush()
     {
         var (user, _) = await CreateLinkedUserAsync();

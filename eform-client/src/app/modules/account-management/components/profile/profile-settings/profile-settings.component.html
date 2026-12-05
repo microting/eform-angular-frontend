@@ -130,6 +130,35 @@
 
 
 
+      @if (contactStatus?.available) {
+        <div class="d-flex flex-column gap-12" id="contactPhoneSection">
+          <h2>{{ 'Phone number' | translate }}</h2>
+          <app-contact-verification
+            channel="sms"
+            [value]="contactStatus.phone"
+            [isConfirmed]="contactStatus.phoneConfirmed"
+            (confirmed)="loadContactStatus()">
+          </app-contact-verification>
+        </div>
+
+        @if (contactStatus.email) {
+          <div class="d-flex flex-column gap-12" id="contactEmailSection">
+            <h2>{{ 'Email' | translate }}</h2>
+            <app-contact-verification
+              channel="email"
+              [value]="contactStatus.email"
+              [isConfirmed]="contactStatus.emailConfirmed"
+              (confirmed)="loadContactStatus()">
+            </app-contact-verification>
+          </div>
+        }
+
+        <div class="d-flex flex-column gap-12" id="loginMethodsSection">
+          <h2>{{ 'Login methods' | translate }}</h2>
+          <app-login-methods [methods]="contactStatus.methods"></app-login-methods>
+        </div>
+      }
+
       <div class="d-flex flex-column gap-12" *ngIf="selectCurrentUserIsAdmin$ | async">
         <div class="d-flex flex-column">
           <h2>{{ 'Google Authenticator' | translate }}</h2>

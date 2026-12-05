@@ -1,0 +1,83 @@
+@if (showConfirmed) {
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <span [class.mono]="isSms" [id]="'contact-' + channel + '-value'">{{ shownValue }}</span>
+    <span class="contact-chip contact-chip--ok" [id]="'contact-' + channel + '-confirmed'">
+      <mat-icon>check</mat-icon> {{ 'Confirmed' | translate }}
+    </span>
+  </div>
+  @if (isSms) {
+    <div>
+      <button type="button" class="btn-secondary btn-secondary--icon-left" id="contact-sms-change" (click)="changeNumber()">
+        <mat-icon>edit</mat-icon>
+        <span>{{ 'Change number' | translate }}</span>
+      </button>
+    </div>
+    <div class="helper">{{ 'A new number must be confirmed again before it can be used to log in.' | translate }}</div>
+  }
+} @else if (sentTo === null) {
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    @if (isSms) {
+      <mat-form-field class="contact-verification__field" subscriptSizing="dynamic">
+        <mat-label>{{ 'Mobile number' | translate }}</mat-label>
+        <input matInput type="tel" autocomplete="tel" id="contact-sms-target" [(ngModel)]="target"
+               (keydown.enter)="send()">
+      </mat-form-field>
+    } @else {
+      <span id="contact-email-value">{{ value }}</span>
+    }
+    <span class="contact-chip contact-chip--none" [id]="'contact-' + channel + '-unconfirmed'">
+      <mat-icon>help</mat-icon> {{ 'Not confirmed' | translate }}
+    </span>
+    <button type="button" class="btn-secondary btn-secondary--icon-left" [id]="'contact-' + channel + '-send'"
+            [disabled]="busy || resendIn > 0 || (isSms && !target.trim())" (click)="send()">
+      <mat-icon>{{ isSms ? 'sms' : 'mail' }}</mat-icon>
+      <span>
+        @if (resendIn > 0) {
+          {{ keys.resend | translate: {seconds: resendIn} }}
+        } @else {
+          {{ (isSms ? 'Send code' : 'Send confirmation') | translate }}
+        }
+      </span>
+    </button>
+    @if (editing) {
+      <button type="button" class="btn-quiet" id="contact-sms-cancel" (click)="cancel()">{{ 'Cancel' | translate }}</button>
+    }
+  </div>
+  @if (isSms) {
+    <div class="helper">
+      {{ 'We send a code by SMS. A confirmed number can be used to log in to my.microting.com.' | translate }}
+      {{ 'Without a country code the number is treated as Danish (+45).' | translate }}
+    </div>
+  }
+} @else {
+  <div class="helper" [id]="'contact-' + channel + '-sent'">
+    {{ keys.sentTo | translate: {target: shownSentTo} }}
+  </div>
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <mat-form-field class="contact-verification__code" subscriptSizing="dynamic">
+      <mat-label>{{ (isSms ? 'Code from SMS' : 'Code from mail') | translate }}</mat-label>
+      <input matInput class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+             [id]="'contact-' + channel + '-code'" [(ngModel)]="code" (keydown.enter)="confirm()">
+    </mat-form-field>
+    <button type="button" class="btn-primary" [id]="'contact-' + channel + '-confirm'"
+            [disabled]="busy || !code.trim()" (click)="confirm()">
+      {{ 'Confirm' | translate }}
+    </button>
+  </div>
+  <div class="d-flex flex-row flex-wrap align-items-center gap-12">
+    <button type="button" class="btn-quiet" [id]="'contact-' + channel + '-resend'"
+            [disabled]="busy || resendIn > 0" (click)="send()">
+      @if (resendIn > 0) {
+        {{ keys.resend | translate: {seconds: resendIn} }}
+      } @else {
+        {{ (isSms ? 'Send code' : 'Send confirmation') | translate }}
+      }
+    </button>
+    <button type="button" class="btn-quiet" [id]="'contact-' + channel + '-cancel'" (click)="cancel()">
+      {{ 'Cancel' | translate }}
+    </button>
+  </div>
+}
+@if (error) {
+  <div class="text-danger" role="alert" [id]="'contact-' + channel + '-error'">{{ error.key | translate: error.params }}</div>
+}

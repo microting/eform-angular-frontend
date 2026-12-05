@@ -36,3 +36,36 @@ export function withLoginColumn<T extends {field?: string}>(headers: T[], column
     ? [...headers, column]
     : [...headers.slice(0, actionsIndex), column, ...headers.slice(actionsIndex)];
 }
+
+/** What the list shows for one contact value: nothing, confirmed or not confirmed. */
+export type ContactMark = 'confirmed' | 'unconfirmed' | null;
+
+interface ContactStatus {
+  email?: string | null;
+  emailConfirmed?: boolean;
+  phone?: string | null;
+  phoneConfirmed?: boolean;
+}
+
+/**
+ * The row's e-mail mark. A confirmation counts only for the address the row shows now, so a changed
+ * address is never marked confirmed. Only ever the confirmed mark: an unconfirmed e-mail shows nothing, so it
+ * never competes with the host's own "Confirm email" button (which means enabled).
+ */
+export function emailMark(rowEmail: string | null | undefined, status: ContactStatus): ContactMark {
+  if (!rowEmail?.trim() || !status.email?.trim() || !status.emailConfirmed) {
+    return null;
+  }
+  return rowEmail.trim().toLowerCase() === status.email.trim().toLowerCase() ? 'confirmed' : null;
+}
+
+/**
+ * The phone mark. The list has no phone column, so the status's own number is the only value there is;
+ * no mark when the account has no number.
+ */
+export function phoneMark(status: ContactStatus): ContactMark {
+  if (!status.phone?.trim()) {
+    return null;
+  }
+  return status.phoneConfirmed ? 'confirmed' : 'unconfirmed';
+}

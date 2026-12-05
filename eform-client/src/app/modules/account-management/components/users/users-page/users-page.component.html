@@ -52,7 +52,12 @@
   </ng-template>
 
   <ng-template #emailTpl let-row let-i="index">
-    <div id="userAdministrationEmail-{{i}}">{{ row.email }}</div>
+    <div class="d-flex flex-row align-items-center gap-4" id="userAdministrationEmail-{{i}}">
+      <span>{{ row.email }}</span>
+      @if (centralLoginStatus?.get(row.id)?.email; as mark) {
+        <ng-container *ngTemplateOutlet="markTpl; context: {$implicit: mark, id: 'userAdministrationEmailMark-' + i}"></ng-container>
+      }
+    </div>
   </ng-template>
   <ng-template #fullNameTpl let-row let-i="index">
     <div id="userAdministrationFullName-{{i}}">{{ row.firstName }} {{ row.lastName }}</div>
@@ -129,6 +134,9 @@
         } @empty {
           <span class="status-chip status-chip--afventer">{{ 'Invited, not logged in' | translate }}</span>
         }
+        @if (login.phone; as mark) {
+          <ng-container *ngTemplateOutlet="markTpl; context: {$implicit: mark, label: 'Phone', id: 'userAdministrationPhoneMark-' + i}"></ng-container>
+        }
         @if (login.twoFactorEnabled) {
           <span class="status-chip status-chip--info" [matTooltip]="'Two-factor authentication on' | translate">2FA</span>
         }
@@ -137,6 +145,27 @@
         }
       }
     </div>
+  </ng-template>
+
+  <!-- ✓ for a confirmed contact value, "Ikke bekræftet" for an unconfirmed one; `label` prefixes the word. -->
+  <ng-template #markTpl let-mark let-label="label" let-id="id">
+    @if (mark === 'confirmed') {
+      <span class="contact-chip contact-chip--ok" [id]="id" role="img"
+            [attr.aria-label]="(label ? (label | translate) + ': ' : '') + ('Confirmed' | translate)">
+        @if (label) {
+          <span>{{ label | translate }}</span>
+        }
+        <mat-icon aria-hidden="true">check</mat-icon>
+      </span>
+    } @else {
+      <span class="contact-chip contact-chip--none" [id]="id" role="img"
+            [attr.aria-label]="(label ? (label | translate) + ': ' : '') + ('Not confirmed' | translate)">
+        @if (label) {
+          <span>{{ label | translate }}:</span>
+        }
+        <span>{{ 'Not confirmed' | translate }}</span>
+      </span>
+    }
   </ng-template>
 
   <ng-template #paginatorTpl>
