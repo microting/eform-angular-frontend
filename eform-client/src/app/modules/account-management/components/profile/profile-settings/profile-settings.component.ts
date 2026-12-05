@@ -37,12 +37,22 @@ import { MtxSelect } from '@ng-matero/extensions/select';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatButton } from '@angular/material/button';
 import { AuthImagePipe } from 'src/app/common/pipes';
+import {
+  ContactStatusModel,
+  ContactVerificationService,
+} from 'src/app/common/services/account/contact-verification.service';
+import { ContactVerificationComponent } from '../contact-verification/contact-verification.component';
+import { LoginMethodsComponent } from '../login-methods/login-methods.component';
 
 @Component({
     selector: 'app-profile-settings',
     templateUrl: './profile-settings.component.html',
     styleUrls: ['./profile-settings.component.scss'],
-    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, NgFor, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
+    imports: [
+      EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, NgFor, MatIcon, FileUploadModule, MatTooltip,
+      MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe,
+      ContactVerificationComponent, LoginMethodsComponent,
+    ]
 })
 export class ProfileSettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -55,12 +65,15 @@ export class ProfileSettingsComponent implements OnInit {
   private store = inject(Store);
   private userSettings = inject(UserSettingsService);
   private appSettingsStateService = inject(AppSettingsStateService);
+  private contactVerificationService = inject(ContactVerificationService);
 
   profilePictureUploader: FileUploader = new FileUploader({
     url: '/api/account/profile-picture-upload',
   });
 
   userSettingsModel: UserSettingsModel = new UserSettingsModel();
+  /** Phone, e-mail and Login-metoder; the sections stay hidden unless `available` (a my.microting.com account). */
+  contactStatus: ContactStatusModel | null = null;
   googleAuthInfoModel: GoogleAuthInfoModel = new GoogleAuthInfoModel();
   timeZones: TimezonesModel = new TimezonesModel();
   getLanguagesSub$: Subscription;
@@ -122,6 +135,7 @@ export class ProfileSettingsComponent implements OnInit {
 
   ngOnInit() {
     this.getEnabledLanguages();
+    this.loadContactStatus();
     this.initializeUploaders();
     let token = '';
     this.selectBearerToken$.subscribe((bearerToken) => (token = bearerToken));
@@ -135,6 +149,22 @@ export class ProfileSettingsComponent implements OnInit {
       url: '/api/account/profile-picture-upload',
     };
     this.profilePictureUploader.setOptions(uploadOptionsLogin);
+  }
+
+  /**
+   * Also after a confirm: my.microting.com stores the confirmed number and mirrors it back. A failed reload keeps
+   * what is shown (nothing, on the first load).
+   */
+  loadContactStatus() {
+    this.contactVerificationService.getStatus().subscribe({
+      next: (result) => {
+        if (result?.success) {
+          this.contactStatus = result.model?.available ? result.model : null;
+        }
+      },
+      // The HTTP error interceptor already reports it; the sections just stay as they are.
+      error: () => undefined,
+    });
   }
 
   getGoogleAuthenticatorInfo() {

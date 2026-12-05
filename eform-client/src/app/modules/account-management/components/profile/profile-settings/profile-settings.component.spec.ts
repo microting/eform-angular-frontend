@@ -9,10 +9,22 @@ import {AuthStateService} from 'src/app/common/store';
 import {GoogleAuthService, LocaleService, UserSettingsService} from 'src/app/common/services/auth';
 import {AppSettingsStateService} from 'src/app/modules/application-settings/components/store';
 import {EformNewSubheaderComponent} from 'src/app/common/modules/eform-shared/components/eform-new-subheader/eform-new-subheader.component';
+import {ContactVerificationService} from 'src/app/common/services/account/contact-verification.service';
 import {ProfileSettingsComponent} from './profile-settings.component';
 
+const contactStatus = (overrides: Record<string, unknown> = {}) => ({
+  available: true,
+  phone: '+4512345678',
+  phoneConfirmed: false,
+  email: 'jane.doe@example.org',
+  emailConfirmed: false,
+  methods: ['password'],
+  ...overrides,
+});
+
 describe('ProfileSettingsComponent', () => {
-  const setup = (themeMode: string | undefined) => {
+  const setup = (themeMode: string | undefined, status: any = {success: true, model: {available: false, methods: []}}) => {
+    const getStatus = vi.fn(() => of(status));
     const dispatch = vi.fn();
     const model = {locale: 'en-US', formats: 'en-US', timeZone: 'UTC', darkTheme: true, themeMode, languageId: 1};
     const updateUserSettings = vi.fn((m: any) => {
@@ -28,6 +40,7 @@ describe('ProfileSettingsComponent', () => {
         {provide: AuthStateService, useValue: {}},
         {provide: GoogleAuthService, useValue: {getGoogleAuthenticatorInformation: () => of({model: {}})}},
         {provide: LocaleService, useValue: {}},
+        {provide: ContactVerificationService, useValue: {getStatus, sendCode: vi.fn(), confirm: vi.fn()}},
         {provide: UserSettingsService, useValue: {getUserSettings, updateUserSettings}},
         {
           provide: AppSettingsStateService,
@@ -43,7 +56,7 @@ describe('ProfileSettingsComponent', () => {
     vi.spyOn(component as any, 'getTimeZones').mockImplementation(() => {});
     vi.spyOn(component as any, 'getGoogleAuthenticatorInfo').mockImplementation(() => {});
     fixture.detectChanges();
-    return {fixture, component, updateUserSettings, dispatch};
+    return {fixture, component, updateUserSettings, dispatch, getStatus};
   };
 
   it('patches_TheControl_FromTheLoadedSettings', () => {
@@ -138,5 +151,57 @@ describe('ProfileSettingsComponent', () => {
   it('absentThemeMode_FromAnOlderHost_SelectsFollowSystem', () => {
     const {component} = setup(undefined);
     expect(component.profileForm.value.themeMode).toBe('system');
+  });
+
+  describe('contact sections', () => {
+    const sections = ['#contactPhoneSection', '#contactEmailSection', '#loginMethodsSection'];
+    const present = (fixture: any) =>
+      sections.filter((sel) => (fixture.nativeElement as HTMLElement).querySelector(sel) !== null);
+
+    it('hidden_WhenNotAvailable', () => {
+      const {fixture, getStatus} = setup('system');
+      fixture.detectChanges();
+      expect(getStatus).toHaveBeenCalledTimes(1);
+      expect(present(fixture)).toEqual([]);
+    });
+
+    it('hidden_WhenTheStatusFails', () => {
+      const {fixture} = setup('system', {success: false, message: 'CentralStatusUnavailable', model: {available: false}});
+      fixture.detectChanges();
+      expect(present(fixture)).toEqual([]);
+    });
+
+    it('shown_WhenAvailable', () => {
+      const {fixture} = setup('system', {success: true, model: contactStatus()});
+      fixture.detectChanges();
+      expect(present(fixture)).toEqual(sections);
+    });
+
+    it('confirm_ReloadsTheStatus', () => {
+      const {fixture, component, getStatus} = setup('system', {success: true, model: contactStatus()});
+      fixture.detectChanges();
+      getStatus.mockReturnValue(of({success: true, model: contactStatus({phoneConfirmed: true})}));
+      component.loadContactStatus();
+      expect(getStatus).toHaveBeenCalledTimes(2);
+      expect(component.contactStatus!.phoneConfirmed).toBe(true);
+    });
+
+    it('aFailedReload_KeepsTheSections', () => {
+      const {fixture, component, getStatus} = setup('system', {success: true, model: contactStatus()});
+      fixture.detectChanges();
+      getStatus.mockReturnValue(of({success: false, message: 'CentralStatusUnavailable', model: {available: false}}));
+      component.loadContactStatus();
+      fixture.detectChanges();
+      expect(present(fixture)).toEqual(sections);
+    });
+
+    it('unconfirmedEmail_DoesNotBlockSave', () => {
+      const {fixture, updateUserSettings} = setup('system', {success: true, model: contactStatus({emailConfirmed: false})});
+      fixture.detectChanges();
+      const save = (fixture.nativeElement as HTMLElement).querySelector('#ProfileSettingsSaveBtn') as HTMLButtonElement;
+      expect(save.disabled).toBe(false);
+      save.click();
+      expect(updateUserSettings).toHaveBeenCalledTimes(1);
+    });
   });
 });
