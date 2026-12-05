@@ -4,13 +4,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
-using eFormAPI.Web.Hosting.CentralLogin;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
@@ -21,21 +19,23 @@ namespace eFormAPI.Web.Services.CentralLogin;
 /// <summary>
 /// Phone and e-mail confirmation, done by my.microting.com (POST /contact/send-code, /contact/confirm).
 ///
-/// my.microting.com sends a code only to the account's own number or address, so before a send the
-/// tenant makes its copy current: an SMS number is normalised to E.164 (8 digits alone are Danish) and
-/// stored on the user, an e-mail must be the user's own, and then the user is pushed (POST /sync)
-/// before the send. The phone is stored inside <see cref="CentralMirrorScope"/> so the sync interceptor
-/// does not push it a second time; the explicit push also covers a value an earlier push missed.
+/// SMS: the target is normalised to E.164 (8 digits alone are Danish) and sent as it is. The tenant
+/// stores nothing: my.microting.com binds the code to that number, and on a confirm sets it on the
+/// account as confirmed and mirrors it back to the tenant.
 ///
-/// The central account is found by the my.microting.com/central link row, as the central-status
-/// passthrough does. This never signs anyone in and never sets a credential.
+/// E-mail: my.microting.com sends only to the account's own address, so the target must be the user's
+/// own e-mail, and the user is pushed (POST /sync) before the send so the central copy is current.
+///
+/// User Id 1 (the installation's first admin) and delegated principals are never available, link or no
+/// link, as for <see cref="CentralMirrorService"/>. The central account is found by the
+/// my.microting.com/central link row, as the central-status passthrough does. This never signs anyone
+/// in and never sets a credential.
 /// </summary>
 public sealed class ContactVerificationService(
     UserManager<EformUser> userManager,
     BaseDbContext dbContext,
     ICentralIdentityClient centralClient,
-    IOptionsMonitor<IdentityModeOptions> identityMode,
-    ILogger<ContactVerificationService> logger) : IContactVerificationService
+    IOptionsMonitor<IdentityModeOptions> identityMode) : IContactVerificationService
 {
     private bool CentralActive => identityMode.CurrentValue.ParsedMode != IdentityMode.Local;
 
@@ -43,7 +43,7 @@ public sealed class ContactVerificationService(
     {
         var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
         var model = new ContactSelfStatusModel { Phone = user?.PhoneNumber, Email = user?.Email };
-        if (user == null || !CentralActive || await AccountIdAsync(user.Id, ct) == null)
+        if (await EligibleAccountIdAsync(user, ct) == null)
         {
             return new OperationDataResult<ContactSelfStatusModel>(true, model);
         }
@@ -105,9 +105,12 @@ public sealed class ContactVerificationService(
             return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
         }
 
-        var userIds = users.Values.Select(x => x.Id).ToArray();
+        // User Id 1 and delegated principals are never available (see EligibleAccountIdAsync).
+        var userIds = users.Values.Select(x => x.Id).Where(id => id > 1).ToArray();
         var linkedIds = await dbContext.UserLogins
             .Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral && userIds.Contains(l.UserId))
+            .Where(l => !dbContext.UserLogins.Any(d =>
+                d.UserId == l.UserId && d.LoginProvider == ExternalLoginProviders.MyMicrotingDelegated))
             .Select(l => l.UserId)
             .Distinct()
             .OrderBy(id => id)
@@ -145,7 +148,7 @@ public sealed class ContactVerificationService(
     private async Task<OperationDataResult<ContactSendResultModel>> SendCodeAsync(EformUser? user,
         ContactSendModel? model, CancellationToken ct)
     {
-        var accountId = user == null || !CentralActive ? null : await AccountIdAsync(user.Id, ct);
+        var accountId = await EligibleAccountIdAsync(user, ct);
         if (accountId == null)
         {
             return SendRefused(ContactReasons.NotLinked);
@@ -157,28 +160,12 @@ public sealed class ContactVerificationService(
             return SendRefused(ContactReasons.InvalidTarget);
         }
 
-        if (model!.Channel == ContactChannels.Sms && user!.PhoneNumber != target)
-        {
-            user.PhoneNumber = target;
-            IdentityResult saved;
-            // Pushed explicitly below; the interceptor would push the same thing first.
-            using (CentralMirrorScope.Enter())
-            {
-                saved = await userManager.UpdateAsync(user);
-            }
-
-            if (!saved.Succeeded)
-            {
-                logger.LogWarning("Contact send for user {UserId}: the number was not stored: {Codes}", user.Id,
-                    string.Join(",", saved.Errors.Select(e => e.Code)));
-                return SendRefused(ContactReasons.SendFailed);
-            }
-        }
-
-        // my.microting.com sends only to the account's own number or address: make its copy current first.
-        // A sync it refused (e.g. deferred behind a pending mirror) still goes on: the send decides.
-        var synced = await centralClient.SyncAsync(CentralAwareSignInManager.SyncPayload(user!, accountId), ct);
-        if (synced == CentralSyncOutcome.Unreachable)
+        // my.microting.com sends an e-mail code only to the account's own address: make its copy current
+        // first. A sync it refused (e.g. deferred behind a pending mirror) still goes on: the send compares
+        // the target with its copy and refuses ContactInvalidTarget when they differ.
+        if (model!.Channel == ContactChannels.Email
+            && await centralClient.SyncAsync(CentralAwareSignInManager.SyncPayload(user!, accountId), ct)
+            == CentralSyncOutcome.Unreachable)
         {
             return SendRefused(ContactReasons.SendFailed);
         }
@@ -193,8 +180,7 @@ public sealed class ContactVerificationService(
     private async Task<OperationDataResult<ContactConfirmResultModel>> ConfirmAsync(EformUser? user,
         ContactConfirmModel? model, CancellationToken ct)
     {
-        var accountId = user == null || !CentralActive ? null : await AccountIdAsync(user.Id, ct);
-        if (accountId == null)
+        if (await EligibleAccountIdAsync(user, ct) == null)
         {
             return ConfirmRefused(ContactReasons.NotLinked);
         }
@@ -275,11 +261,23 @@ public sealed class ContactVerificationService(
         return matches.Count == 1 ? matches[0] : null;
     }
 
-    private async Task<string?> AccountIdAsync(int userId, CancellationToken ct)
-        => await dbContext.UserLogins
-            .Where(l => l.UserId == userId && l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral)
+    /// <summary>
+    /// The user's my.microting.com/central account id, or null when nothing is available: Local mode, no
+    /// user, no link, user Id 1 or a delegated principal (the latter two whatever links they have, as
+    /// CentralMirrorService refuses them).
+    /// </summary>
+    private async Task<string?> EligibleAccountIdAsync(EformUser? user, CancellationToken ct)
+    {
+        if (user == null || user.Id <= 1 || !CentralActive || await userManager.IsDelegatedPrincipalAsync(user))
+        {
+            return null;
+        }
+
+        return await dbContext.UserLogins
+            .Where(l => l.UserId == user.Id && l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral)
             .Select(l => l.ProviderKey)
             .FirstOrDefaultAsync(ct);
+    }
 
     /// <summary>The portal's reason; an unanswered call, or a refusal without a reason, is a failed send.</summary>
     private static string RefusalReason(CentralContactReply reply)
