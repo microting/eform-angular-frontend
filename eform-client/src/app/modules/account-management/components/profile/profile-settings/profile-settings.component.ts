@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, QueryList, ViewChildren, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { GoogleAuthInfoModel } from 'src/app/common/models/auth';
 import { UserSettingsModel } from 'src/app/common/models/settings';
@@ -29,13 +29,12 @@ import {v4 as uuid} from 'uuid';
 import * as R from 'ramda';
 import { EformNewSubheaderComponent } from '../../../../../common/modules/eform-shared/components/eform-new-subheader/eform-new-subheader.component';
 import { MatCard } from '@angular/material/card';
-import { NgIf, AsyncPipe } from '@angular/common';
+import { NgIf, NgFor, AsyncPipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MtxSelect } from '@ng-matero/extensions/select';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatButton } from '@angular/material/button';
 import { AuthImagePipe } from 'src/app/common/pipes';
 
@@ -43,7 +42,7 @@ import { AuthImagePipe } from 'src/app/common/pipes';
     selector: 'app-profile-settings',
     templateUrl: './profile-settings.component.html',
     styleUrls: ['./profile-settings.component.scss'],
-    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButtonToggleModule, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
+    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, NgFor, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
 })
 export class ProfileSettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -70,6 +69,13 @@ export class ProfileSettingsComponent implements OnInit {
   public selectCurrentUserIsAdmin$ = this.authStore.select(selectCurrentUserIsAdmin);
   private selectBearerToken$ = this.authStore.select(selectBearerToken);
 
+  readonly themeModes: {id: string; value: ThemeMode; label: string}[] = [
+    {id: 'themeModeSystem', value: 'system', label: 'Follow system'},
+    {id: 'themeModeLight', value: 'light', label: 'Light'},
+    {id: 'themeModeDark', value: 'dark', label: 'Dark'},
+  ];
+  @ViewChildren('themeOption') themeOptions?: QueryList<ElementRef<HTMLButtonElement>>;
+
   profileForm: FormGroup = this.fb.group({
     locale: new FormControl(''),
     formats: new FormControl(''),
@@ -77,6 +83,42 @@ export class ProfileSettingsComponent implements OnInit {
     themeMode: new FormControl('system'),
     isTwoFactorEnabled: new FormControl(false),
   });
+
+  onThemeModeChange(mode: ThemeMode): void {
+    const control = this.profileForm.get('themeMode');
+    if (!control || control.value === mode) {
+      return;
+    }
+    control.setValue(mode);
+    control.markAsDirty();
+  }
+
+  /** Radiogroup keys: Right/Down next, Left/Up previous (wrapping), Home/End first/last; focus follows. */
+  onThemeModeKeydown(event: KeyboardEvent, index: number): void {
+    const count = this.themeModes.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = (index + 1) % count;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = (index - 1 + count) % count;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.onThemeModeChange(this.themeModes[next].value);
+    this.themeOptions?.get(next)?.nativeElement.focus();
+  }
 
   ngOnInit() {
     this.getEnabledLanguages();
