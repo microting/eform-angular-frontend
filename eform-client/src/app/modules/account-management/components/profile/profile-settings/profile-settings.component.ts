@@ -29,7 +29,7 @@ import {v4 as uuid} from 'uuid';
 import * as R from 'ramda';
 import { EformNewSubheaderComponent } from '../../../../../common/modules/eform-shared/components/eform-new-subheader/eform-new-subheader.component';
 import { MatCard } from '@angular/material/card';
-import { NgIf, AsyncPipe } from '@angular/common';
+import { NgIf, NgFor, AsyncPipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -42,7 +42,7 @@ import { AuthImagePipe } from 'src/app/common/pipes';
     selector: 'app-profile-settings',
     templateUrl: './profile-settings.component.html',
     styleUrls: ['./profile-settings.component.scss'],
-    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
+    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, NgFor, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
 })
 export class ProfileSettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -86,8 +86,11 @@ export class ProfileSettingsComponent implements OnInit {
 
   onThemeModeChange(mode: ThemeMode): void {
     const control = this.profileForm.get('themeMode');
-    control?.setValue(mode);
-    control?.markAsDirty();
+    if (!control || control.value === mode) {
+      return;
+    }
+    control.setValue(mode);
+    control.markAsDirty();
   }
 
   /** Radiogroup keys: Right/Down next, Left/Up previous (wrapping), Home/End first/last; focus follows. */

@@ -89,6 +89,13 @@ describe('ProfileSettingsComponent', () => {
     expect(root.querySelector('#themeModeDark')!.classList.contains('active')).toBe(true);
   });
 
+  it('clickingTheSelectedOption_DoesNotMarkTheFormDirty', () => {
+    const {fixture, component} = setup('system');
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#themeModeSystem')!.click();
+    fixture.detectChanges();
+    expect(component.profileForm.get('themeMode')!.dirty).toBe(false);
+  });
+
   it('arrowKeys_MoveTheSelection', () => {
     const {fixture, component} = setup('system');
     const root = fixture.nativeElement as HTMLElement;
