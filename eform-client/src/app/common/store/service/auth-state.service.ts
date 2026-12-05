@@ -81,6 +81,7 @@ export class AuthStateService {
   completeLogin(response: AuthResponseModel) {
     // Any login starts unmarked; CentralComponent marks its own after this returns.
     clearCentralLoginOrigin();
+    this.leavingApp = false;
     this.authStore.dispatch(loadAuthSuccess({
         token: {
           accessToken: response.accessToken,
@@ -196,11 +197,13 @@ export class AuthStateService {
   }
 
   /**
-   * Returns true when the browser is leaving for the portal; every later call is then a no-op,
-   * so nothing can navigate inside the app and cancel the page load.
+   * Returns true when the browser is leaving for the portal; later calls still clear the store but
+   * neither navigate inside the app nor redirect again, so nothing cancels the page load.
    */
   logout(): boolean {
     if (this.leavingApp) {
+      // Still clear the session in case the page stays; no navigation, no second redirect.
+      this.authStore.dispatch(logout());
       return true;
     }
     // Read and cleared first, so a second logout() (or another tab) cannot redirect again.

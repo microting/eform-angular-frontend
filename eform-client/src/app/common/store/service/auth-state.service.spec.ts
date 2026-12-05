@@ -16,6 +16,8 @@ import {
   selectCurrentUserLanguageId,
   selectCurrentUserLocale,
 } from 'src/app/state/auth/auth.selector';
+import {Store} from '@ngrx/store';
+import {logout} from 'src/app/state/auth/auth.actions';
 import {selectIsCmsEnabled} from 'src/app/state/cms';
 import {CENTRAL_LOGIN_ORIGIN_STORAGE_KEY, markCentralLoginOrigin} from 'src/app/modules/auth/central-state';
 
@@ -135,7 +137,8 @@ describe('AuthStateService central login mark', () => {
     expect(navigate).toHaveBeenCalledWith(['/auth']);
   });
 
-  it('does nothing on a logout() after the portal redirect, and reports it is leaving', () => {
+  it('after the portal redirect, a second logout() still clears the store but neither navigates nor redirects', () => {
+    const dispatch = vi.spyOn(TestBed.inject(Store), 'dispatch');
     markCentralLoginOrigin();
     expect(service.logout()).toBe(true);
     // Even a mark set again (another tab) must not trigger a second redirect or any navigation.
@@ -144,6 +147,18 @@ describe('AuthStateService central login mark', () => {
 
     expect(assign).toHaveBeenCalledTimes(1);
     expect(navigate).not.toHaveBeenCalled();
+    expect(dispatch.mock.calls.filter(([a]) => (a as {type: string}).type === logout().type).length).toBe(2);
+  });
+
+  it('a new login resets the flag: a later unmarked logout() navigates to /auth again', () => {
+    markCentralLoginOrigin();
+    service.logout();
+    service.completeLogin({accessToken: 't', tokenType: 'bearer', expiresIn: 1, role: 'admin'} as never);
+    navigate.mockClear();
+    service.logout();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/auth']);
   });
 
   it('keeps the normal /auth navigation when there is no mark', () => {
