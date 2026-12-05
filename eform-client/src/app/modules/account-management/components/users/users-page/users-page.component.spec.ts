@@ -69,8 +69,8 @@ describe('UsersPageComponent contact marks', () => {
       status(1, {email: 'jane.doe@example.org', emailConfirmed: true, phone: '+4512345678', phoneConfirmed: true}),
       status(2, {email: 'john.roe@example.org', emailConfirmed: false, phone: '+4587654321', phoneConfirmed: false}),
     ]);
-    expect(el.querySelector('#userAdministrationEmailMark-1')?.textContent?.trim()).toBe('Ikke bekræftet');
-    expect(el.querySelector('#userAdministrationEmailMark-1')?.getAttribute('aria-label')).toBe('Ikke bekræftet');
+    // R12: an unconfirmed e-mail shows no chip, only the phone does.
+    expect(el.querySelector('#userAdministrationEmailMark-1')).toBeNull();
     // The chip's own gap separates the two words on screen.
     expect(el.querySelector('#userAdministrationPhoneMark-1')?.textContent).toContain('Telefon:');
     expect(el.querySelector('#userAdministrationPhoneMark-1')?.textContent).toContain('Ikke bekræftet');
@@ -83,6 +83,7 @@ describe('UsersPageComponent contact marks', () => {
     expect(el.querySelector('#userAdministrationEmailMark-1')).toBeNull();
     expect(el.querySelector('#userAdministrationPhoneMark-1')).toBeNull();
     expect(el.querySelector('#userAdministrationPhoneMark-0')).toBeNull();
-    expect(el.querySelector('#userAdministrationEmailMark-2')?.getAttribute('aria-label')).toBe('Ikke bekræftet');
+    // A confirmed central address that differs from the row's gets no mark either.
+    expect(el.querySelector('#userAdministrationEmailMark-2')).toBeNull();
   });
 });

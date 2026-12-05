@@ -538,7 +538,7 @@ export const da = {
   'Wrong code. You have {{tries}} tries left.': 'Forkert kode. Du har {{tries}} forsøg tilbage.',
   'The code has expired. Ask for a new one.': 'Koden er udløbet. Bed om en ny.',
   'The number is already confirmed on another user': 'Nummeret er allerede bekræftet på en anden bruger',
-  'SMS confirmation is not switched on yet.': 'SMS-bekræftelse er ikke slået til endnu.',
+  'Confirmation is not switched on yet.': 'Bekræftelse er ikke slået til endnu.',
   'The number or address is not valid.': 'Nummeret eller adressen er ikke gyldig.',
   'That did not work. Try again later.': 'Det lykkedes ikke. Prøv igen senere.',
 };

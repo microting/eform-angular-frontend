@@ -41,11 +41,11 @@ describe('withLoginColumn', () => {
 describe('contact marks', () => {
   const status = {email: 'jane.doe@example.org', emailConfirmed: true, phone: '+4512345678', phoneConfirmed: true};
 
-  it('marks an e-mail confirmed only for the address the row shows now', () => {
+  it('marks an e-mail only when confirmed, and only for the address the row shows now', () => {
     expect(emailMark('jane.doe@example.org', status)).toBe('confirmed');
     expect(emailMark(' Jane.Doe@Example.org ', status)).toBe('confirmed');
-    expect(emailMark('new@example.org', status)).toBe('unconfirmed');
-    expect(emailMark('jane.doe@example.org', {...status, emailConfirmed: false})).toBe('unconfirmed');
+    expect(emailMark('new@example.org', status)).toBeNull();
+    expect(emailMark('jane.doe@example.org', {...status, emailConfirmed: false})).toBeNull();
     expect(emailMark('', status)).toBeNull();
     expect(emailMark('jane.doe@example.org', {...status, email: null})).toBeNull();
     expect(emailMark('jane.doe@example.org', {...status, email: ' '})).toBeNull();

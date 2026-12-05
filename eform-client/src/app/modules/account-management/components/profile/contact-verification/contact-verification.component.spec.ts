@@ -67,6 +67,11 @@ describe('ContactVerificationComponent', () => {
     expect((q('#contact-sms-target') as HTMLInputElement).value).toBe('+4512345678');
   });
 
+  it('sms_Confirmed_LocallyStoredEightDigits_ShownAsDanishE164', () => {
+    const {text} = setup({channel: 'sms', value: '12345678', isConfirmed: true});
+    expect(text('#contact-sms-value')).toBe('+45 12 34 56 78');
+  });
+
   it('sms_Send_ShowsCodeField_AndCountdown', async () => {
     vi.useFakeTimers();
     const {fixture, text, q, click, sendCode} = setup({channel: 'sms', value: '+4512345678'});
@@ -214,7 +219,7 @@ describe('ContactVerificationComponent', () => {
     expect(t(contactRefusalText('ContactCodeWrong', null, 2))).toBe('Forkert kode. Du har 2 forsøg tilbage.');
     expect(t(contactRefusalText('ContactCodeExpired'))).toBe('Koden er udløbet. Bed om en ny.');
     expect(t(contactRefusalText('ContactPhoneInUse'))).toBe('Nummeret er allerede bekræftet på en anden bruger');
-    expect(t(contactRefusalText('ContactDisabled'))).toBe('SMS-bekræftelse er ikke slået til endnu.');
+    expect(t(contactRefusalText('ContactDisabled'))).toBe('Bekræftelse er ikke slået til endnu.');
     expect(t(contactRefusalText('ContactInvalidTarget'))).toBe('Nummeret eller adressen er ikke gyldig.');
     for (const other of ['ContactSendFailed', 'ContactNotLinked', null]) {
       expect(t(contactRefusalText(other))).toBe('Det lykkedes ikke. Prøv igen senere.');

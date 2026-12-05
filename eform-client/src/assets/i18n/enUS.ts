@@ -507,7 +507,7 @@ export const enUS = {
   'Wrong code. You have {{tries}} tries left.': 'Wrong code. You have {{tries}} tries left.',
   'The code has expired. Ask for a new one.': 'The code has expired. Ask for a new one.',
   'The number is already confirmed on another user': 'The number is already confirmed on another user',
-  'SMS confirmation is not switched on yet.': 'SMS confirmation is not switched on yet.',
+  'Confirmation is not switched on yet.': 'Confirmation is not switched on yet.',
   'The number or address is not valid.': 'The number or address is not valid.',
   'That did not work. Try again later.': 'That did not work. Try again later.',
 };

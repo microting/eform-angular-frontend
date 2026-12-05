@@ -59,7 +59,7 @@ export function contactRefusalText(
     case 'ContactPhoneInUse':
       return {key: 'The number is already confirmed on another user'};
     case 'ContactDisabled':
-      return {key: 'SMS confirmation is not switched on yet.'};
+      return {key: 'Confirmation is not switched on yet.'};
     case 'ContactInvalidTarget':
       return {key: 'The number or address is not valid.'};
     default:
@@ -119,7 +119,7 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
 
   get shownValue(): string | null {
     const value = this.confirmedTarget ?? this.value;
-    return this.isSms ? formatPhone(value) : value;
+    return this.isSms ? formatPhone(toLoginPhone(value ?? '') ?? value) : value;
   }
 
   get shownSentTo(): string | null {
