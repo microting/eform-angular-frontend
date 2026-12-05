@@ -517,6 +517,7 @@ export const da = {
   'The server did not answer. Check whether the change was saved before trying again.': 'Serveren svarede ikke. Kontrollér om ændringen blev gemt, før du prøver igen.',
   'Phone number': 'Telefonnummer',
   'Mobile number': 'Mobilnummer',
+  'Phone': 'Telefon',
   'Not confirmed': 'Ikke bekræftet',
   'Confirmed': 'Bekræftet',
   'Send code': 'Send kode',

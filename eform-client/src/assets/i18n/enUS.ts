@@ -486,6 +486,7 @@ export const enUS = {
   'The server did not answer. Check whether the change was saved before trying again.': 'The server did not answer. Check whether the change was saved before trying again.',
   'Phone number': 'Phone number',
   'Mobile number': 'Mobile number',
+  'Phone': 'Phone',
   'Not confirmed': 'Not confirmed',
   'Confirmed': 'Confirmed',
   'Send code': 'Send code',

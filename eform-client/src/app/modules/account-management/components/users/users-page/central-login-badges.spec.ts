@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {centralLoginBadges, withLoginColumn} from './central-login-badges';
+import {centralLoginBadges, emailMark, phoneMark, withLoginColumn} from './central-login-badges';
 
 describe('centralLoginBadges', () => {
   it('maps every portal method to its badge, in a fixed order', () => {
@@ -35,5 +35,23 @@ describe('withLoginColumn', () => {
     const once = withLoginColumn([{field: 'id'}, {field: 'actions'}], login);
     expect(withLoginColumn(once, login)).toBe(once);
     expect(once.map((h) => h.field)).toEqual(['id', 'centralLogin', 'actions']);
+  });
+});
+
+describe('contact marks', () => {
+  const status = {email: 'jane.doe@example.org', emailConfirmed: true, phone: '+4512345678', phoneConfirmed: true};
+
+  it('marks an e-mail confirmed only for the address the row shows now', () => {
+    expect(emailMark('jane.doe@example.org', status)).toBe('confirmed');
+    expect(emailMark(' Jane.Doe@Example.org ', status)).toBe('confirmed');
+    expect(emailMark('new@example.org', status)).toBe('unconfirmed');
+    expect(emailMark('jane.doe@example.org', {...status, emailConfirmed: false})).toBe('unconfirmed');
+    expect(emailMark('', status)).toBeNull();
+  });
+
+  it('marks a phone confirmed or not, and nothing without a number', () => {
+    expect(phoneMark(status)).toBe('confirmed');
+    expect(phoneMark({...status, phoneConfirmed: false})).toBe('unconfirmed');
+    expect(phoneMark({...status, phone: null})).toBeNull();
   });
 });
