@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.CentralLogin;
+using eFormAPI.Web.Hosting.Security;
+using eFormAPI.Web.Infrastructure.Models.CentralLogin;
+using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
+using eFormAPI.Web.Services.CentralLogin;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microting.EformAngularFrontendBase.Infrastructure.Data;
+using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
+using NSubstitute;
+using NUnit.Framework;
+
+namespace eFormAPI.Web.Integration.Tests.Services;
+
+/// <summary>
+/// Phone and e-mail confirmation (host side), over the REAL Identity store with the production
+/// wiring of <see cref="CentralUserSyncTests"/>: a pooled BaseDbContext carrying the sync interceptor.
+/// Only my.microting.com (<see cref="ICentralIdentityClient"/>) is substituted.
+/// Fixture hygiene: GUID-unique addresses, teardown deletes the users this fixture created.
+/// </summary>
+[TestFixture]
+public class ContactVerificationServiceTests : DbTestFixture
+{
+    private const string Phone = "+4512345678";
+
+    private ServiceProvider _provider;
+    private IServiceScope _scope;
+    private ICentralIdentityClient _client;
+    private IdentityModeOptions _mode;
+    private readonly List<int> _created = new();
+
+    [SetUp]
+    public void BuildHost()
+    {
+        _created.Clear();
+        _client = Substitute.For<ICentralIdentityClient>();
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Accepted);
+        _client.CreateAccountAsync(default, default).ReturnsForAnyArgs(new CentralCreateAccountResult(null, true));
+        _client.SendContactCodeAsync(default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(true, true, null, 60, null));
+        _client.ConfirmContactAsync(default, default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(true, true, null, null, null));
+        _mode = new IdentityModeOptions { Mode = "Central" };
+        var monitor = Substitute.For<IOptionsMonitor<IdentityModeOptions>>();
+        monitor.CurrentValue.Returns(_ => _mode);
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string>
+            {
+                ["EformTokenOptions:Issuer"] = "contact-verification-tests",
+                ["EformTokenOptions:SigningKey"] = "contact-verification-tests-signing-key-long-enough-for-hmac"
+            })
+            .Build();
+        var serverVersion = new MariaDbServerVersion(ServerVersion.AutoDetect(ConnectionString));
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpContextAccessor();
+        services.AddSingleton(monitor);
+        services.AddSingleton(_client);
+        services.AddSingleton<CentralUserSyncInterceptor>();
+        services.AddDbContextPool<BaseDbContext>((sp, o) => o
+            .UseMySql(ConnectionString, serverVersion, b => b.EnableRetryOnFailure())
+            .WithCentralSync(sp));
+        services.AddIdentity<EformUser, EformRole>()
+            .AddEntityFrameworkStores<BaseDbContext>()
+            .AddDefaultTokenProviders();
+        services.AddEFormAuth(configuration, new List<PluginPermissionModel>());
+        services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        services.AddScoped<IContactVerificationService, ContactVerificationService>();
+
+        _provider = services.BuildServiceProvider();
+        _scope = _provider.CreateScope();
+    }
+
+    [TearDown]
+    public async Task DisposeHost()
+    {
+        _scope.Dispose();
+        await using (var scope = _provider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+            await db.Users.Where(u => _created.Contains(u.Id)).ExecuteDeleteAsync();
+        }
+
+        await _provider.DisposeAsync();
+    }
+
+    private UserManager<EformUser> UserManager => _scope.ServiceProvider.GetRequiredService<UserManager<EformUser>>();
+
+    private IContactVerificationService Service =>
+        _scope.ServiceProvider.GetRequiredService<IContactVerificationService>();
+
+    private static string UniqueEmail() => $"jane.doe+{Guid.NewGuid():N}@example.org";
+
+    /// <summary>A user built in Local mode (no account creation), linked unless <paramref name="linked"/> is false.</summary>
+    private async Task<EformUser> CreateUserAsync(bool linked = true, string phone = null)
+    {
+        var mode = _mode.Mode;
+        _mode.Mode = "Local";
+        var email = UniqueEmail();
+        var user = new EformUser
+        {
+            UserName = email, Email = email, FirstName = "Jane", LastName = "Doe", Locale = "en",
+            TimeZone = "Europe/Copenhagen", Formats = "de-DE", EmailConfirmed = true, PhoneNumber = phone,
+        };
+        var created = await UserManager.CreateAsync(user, "Correct-horse-1");
+        Assert.That(created.Succeeded, Is.True, string.Join(" ", created.Errors.Select(e => e.Description)));
+        _created.Add(user.Id);
+        if (linked)
+        {
+            await using var scope = _provider.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+            db.Set<IdentityUserLogin<int>>().Add(new IdentityUserLogin<int>
+            {
+                LoginProvider = ExternalLoginProviders.MyMicrotingCentral, ProviderKey = $"central-{Guid.NewGuid():N}",
+                ProviderDisplayName = ExternalLoginProviders.MyMicrotingCentral, UserId = user.Id
+            });
+            await db.SaveChangesAsync();
+        }
+
+        _mode.Mode = mode;
+        _client.ClearReceivedCalls();
+        return user;
+    }
+
+    private async Task<string> StoredPhoneAsync(int userId)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+        return await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.PhoneNumber).SingleAsync();
+    }
+
+    private List<string> CallNames => _client.ReceivedCalls().Select(c => c.GetMethodInfo().Name).ToList();
+
+    private static ContactSendModel Sms(string target) => new() { Channel = ContactChannels.Sms, Target = target };
+
+    private static ContactSendModel Mail(string target) => new() { Channel = ContactChannels.Email, Target = target };
+
+    // ---------------- not available ----------------
+
+    [Test]
+    public async Task Local_ReturnsNotAvailable_NoPortalCall()
+    {
+        var user = await CreateUserAsync();
+        _mode.Mode = "Local";
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+        var rows = await Service.GetStatusByEmailsAsync([user.Email], CancellationToken.None);
+        var sent = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+        var confirmed = await Service.ConfirmAsync(user.Id,
+            new ContactConfirmModel { Channel = ContactChannels.Sms, Target = Phone, Code = "123456" },
+            CancellationToken.None);
+        var adminSent = await Service.SendCodeByEmailAsync(
+            new ContactAdminSendModel { Email = user.Email, Channel = ContactChannels.Sms, Target = Phone },
+            CancellationToken.None);
+
+        Assert.That(status.Success, Is.True);
+        Assert.That(status.Model.Available, Is.False);
+        Assert.That(rows.Model.Single().Available, Is.False);
+        Assert.That(rows.Model.Single().UserId, Is.EqualTo(user.Id));
+        Assert.That(sent.Success, Is.False);
+        Assert.That(sent.Message, Is.EqualTo(ContactReasons.NotLinked));
+        Assert.That(confirmed.Message, Is.EqualTo(ContactReasons.NotLinked));
+        Assert.That(adminSent.Message, Is.EqualTo(ContactReasons.NotLinked));
+        Assert.That(_client.ReceivedCalls(), Is.Empty, "Local mode never asks my.microting.com");
+        Assert.That(await StoredPhoneAsync(user.Id), Is.Null, "nothing is stored when nothing is available");
+    }
+
+    [Test]
+    public async Task Unlinked_ReturnsNotAvailable()
+    {
+        var user = await CreateUserAsync(linked: false);
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+        var rows = await Service.GetStatusByEmailsAsync([user.Email], CancellationToken.None);
+        var sent = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+
+        Assert.That(status.Success, Is.True);
+        Assert.That(status.Model.Available, Is.False);
+        Assert.That(rows.Model.Single().Available, Is.False);
+        Assert.That(sent.Message, Is.EqualTo(ContactReasons.NotLinked));
+        Assert.That(_client.ReceivedCalls(), Is.Empty, "no central account: my.microting.com is not asked");
+    }
+
+    // ---------------- sms ----------------
+
+    [Test]
+    public async Task SendCode_Sms_SavesNormalisedPhoneOnUserFirst()
+    {
+        var user = await CreateUserAsync();
+        string phoneWhenSynced = null;
+        string phoneWhenSent = null;
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(_ =>
+        {
+            phoneWhenSynced = StoredPhoneAsync(user.Id).GetAwaiter().GetResult();
+            return CentralSyncOutcome.Accepted;
+        });
+        _client.SendContactCodeAsync(default, default, default, default).ReturnsForAnyArgs(_ =>
+        {
+            phoneWhenSent = StoredPhoneAsync(user.Id).GetAwaiter().GetResult();
+            return new CentralContactReply(true, true, null, 60, null);
+        });
+
+        var result = await Service.SendCodeAsync(user.Id, Sms("12 34 56 78"), CancellationToken.None);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(result.Model.Sent, Is.True);
+        Assert.That(result.Model.ResendInSeconds, Is.EqualTo(60));
+        Assert.That(await StoredPhoneAsync(user.Id), Is.EqualTo(Phone), "stored on the user, normalised (+45)");
+        Assert.That(phoneWhenSynced, Is.EqualTo(Phone), "stored before my.microting.com is told");
+        Assert.That(phoneWhenSent, Is.EqualTo(Phone));
+        Assert.That(CallNames, Is.EqualTo(new[]
+        {
+            nameof(ICentralIdentityClient.SyncAsync), nameof(ICentralIdentityClient.SendContactCodeAsync)
+        }), "one push (the interceptor does not push it a second time), then the send");
+        var payload = (CentralSyncPayload)_client.ReceivedCalls().First().GetArguments()[0];
+        Assert.That(payload.TenantUserId, Is.EqualTo(user.Id));
+        Assert.That(payload.PhoneNumber, Is.EqualTo(Phone), "the number has reached my.microting.com before the send");
+        await _client.Received(1).SendContactCodeAsync(user.Id, ContactChannels.Sms, Phone, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SendCode_Sms_UnchangedNumber_StillPushedBeforeTheSend()
+    {
+        var user = await CreateUserAsync(phone: Phone);
+
+        var result = await Service.SendCodeAsync(user.Id, Sms("+45 12 34 56 78"), CancellationToken.None);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(CallNames, Is.EqualTo(new[]
+        {
+            nameof(ICentralIdentityClient.SyncAsync), nameof(ICentralIdentityClient.SendContactCodeAsync)
+        }), "a push an earlier change missed is made good before the send");
+    }
+
+    [TestCase("")]
+    [TestCase("1234")]
+    [TestCase("not a number")]
+    public async Task SendCode_Sms_NotANumber_IsInvalidTarget_NothingStored(string target)
+    {
+        var user = await CreateUserAsync();
+
+        var result = await Service.SendCodeAsync(user.Id, Sms(target), CancellationToken.None);
+
+        Assert.That(result.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        Assert.That(_client.ReceivedCalls(), Is.Empty);
+        Assert.That(await StoredPhoneAsync(user.Id), Is.Null);
+    }
+
+    // ---------------- e-mail ----------------
+
+    [Test]
+    public async Task SendCode_Email_UsesUsersOwnEmail()
+    {
+        var user = await CreateUserAsync();
+
+        var other = await Service.SendCodeAsync(user.Id, Mail("john.doe@example.org"), CancellationToken.None);
+        Assert.That(other.Success, Is.False);
+        Assert.That(other.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        Assert.That(_client.ReceivedCalls(), Is.Empty, "another address is refused without asking my.microting.com");
+
+        var own = await Service.SendCodeAsync(user.Id, Mail(" " + user.Email.ToUpperInvariant() + " "),
+            CancellationToken.None);
+        Assert.That(own.Success, Is.True, own.Message);
+        Assert.That(CallNames, Is.EqualTo(new[]
+        {
+            nameof(ICentralIdentityClient.SyncAsync), nameof(ICentralIdentityClient.SendContactCodeAsync)
+        }), "the user's e-mail is pushed before the send");
+        var payload = (CentralSyncPayload)_client.ReceivedCalls().First().GetArguments()[0];
+        Assert.That(payload.Email, Is.EqualTo(user.Email));
+        await _client.Received(1).SendContactCodeAsync(user.Id, ContactChannels.Email, user.Email,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task UnknownChannel_IsInvalidTarget()
+    {
+        var user = await CreateUserAsync();
+
+        var result = await Service.SendCodeAsync(user.Id,
+            new ContactSendModel { Channel = "fax", Target = Phone }, CancellationToken.None);
+
+        Assert.That(result.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        Assert.That(_client.ReceivedCalls(), Is.Empty);
+    }
+
+    // ---------------- self / admin ----------------
+
+    [Test]
+    public async Task Self_CannotTargetOtherUser()
+    {
+        var self = await CreateUserAsync();
+        var other = await CreateUserAsync();
+
+        // The self models carry no user: a request cannot name anyone but the signed-in user.
+        var names = typeof(ContactConfirmModel).GetProperties().Select(p => p.Name).ToList();
+        Assert.That(names, Is.EquivalentTo(new[] { "Channel", "Target", "Code" }));
+
+        var sent = await Service.SendCodeAsync(self.Id, Mail(other.Email), CancellationToken.None);
+        var confirmed = await Service.ConfirmAsync(self.Id,
+            new ContactConfirmModel { Channel = ContactChannels.Email, Target = other.Email, Code = "123456" },
+            CancellationToken.None);
+
+        Assert.That(sent.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        Assert.That(confirmed.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        Assert.That(_client.ReceivedCalls(), Is.Empty);
+
+        await Service.SendCodeAsync(self.Id, Sms(Phone), CancellationToken.None);
+        await _client.Received(1).SendContactCodeAsync(self.Id, ContactChannels.Sms, Phone,
+            Arg.Any<CancellationToken>());
+        await _client.DidNotReceive().SendContactCodeAsync(other.Id, Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        Assert.That(await StoredPhoneAsync(other.Id), Is.Null);
+    }
+
+    [Test]
+    public async Task Admin_ByEmail_FindsUser()
+    {
+        var worker = await CreateUserAsync();
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new()
+            {
+                TenantUserId = worker.Id, Email = worker.Email, EmailConfirmed = true, Phone = Phone,
+                PhoneConfirmed = true,
+            }
+        });
+
+        var sent = await Service.SendCodeByEmailAsync(
+            new ContactAdminSendModel { Email = worker.Email.ToUpperInvariant(), Channel = ContactChannels.Sms, Target = Phone },
+            CancellationToken.None);
+        var confirmed = await Service.ConfirmByEmailAsync(
+            new ContactAdminConfirmModel { Email = worker.Email, Channel = ContactChannels.Sms, Target = Phone, Code = " 123456 " },
+            CancellationToken.None);
+        var unknown = await Service.SendCodeByEmailAsync(
+            new ContactAdminSendModel { Email = UniqueEmail(), Channel = ContactChannels.Sms, Target = Phone },
+            CancellationToken.None);
+        var rows = await Service.GetStatusByEmailsAsync([worker.Email, "nobody@example.org"], CancellationToken.None);
+
+        Assert.That(sent.Success, Is.True, sent.Message);
+        Assert.That(confirmed.Success, Is.True, confirmed.Message);
+        Assert.That(confirmed.Model.Confirmed, Is.True);
+        await _client.Received(1).SendContactCodeAsync(worker.Id, ContactChannels.Sms, Phone, Arg.Any<CancellationToken>());
+        await _client.Received(1).ConfirmContactAsync(worker.Id, ContactChannels.Sms, Phone, "123456",
+            Arg.Any<CancellationToken>());
+        Assert.That(await StoredPhoneAsync(worker.Id), Is.EqualTo(Phone));
+        Assert.That(unknown.Message, Is.EqualTo(ContactReasons.NotLinked));
+
+        Assert.That(rows.Success, Is.True);
+        Assert.That(rows.Model, Has.Count.EqualTo(2));
+        var row = rows.Model[0];
+        Assert.That(row.Email, Is.EqualTo(worker.Email));
+        Assert.That(row.UserId, Is.EqualTo(worker.Id));
+        Assert.That(row.Available, Is.True);
+        Assert.That(row.Phone, Is.EqualTo(Phone));
+        Assert.That(row.PhoneConfirmed, Is.True);
+        Assert.That(row.EmailConfirmed, Is.True);
+        Assert.That(rows.Model[1].UserId, Is.Null);
+        Assert.That(rows.Model[1].Available, Is.False);
+    }
+
+    [Test]
+    public async Task Status_ConfirmedOnlyForTheNumberTheTenantHoldsNow()
+    {
+        var user = await CreateUserAsync(phone: "87654321");
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new()
+            {
+                TenantUserId = user.Id, Email = user.Email, EmailConfirmed = true, Phone = Phone, PhoneConfirmed = true,
+                Methods = ["password", "sms"],
+            }
+        });
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+
+        Assert.That(status.Success, Is.True);
+        Assert.That(status.Model.Available, Is.True);
+        Assert.That(status.Model.Phone, Is.EqualTo("87654321"));
+        Assert.That(status.Model.PhoneConfirmed, Is.False, "the confirmed number is not the user's number any more");
+        Assert.That(status.Model.Email, Is.EqualTo(user.Email));
+        Assert.That(status.Model.EmailConfirmed, Is.True);
+        Assert.That(status.Model.Methods, Is.EqualTo(new[] { "password", "sms" }));
+    }
+
+    // ---------------- portal answers ----------------
+
+    [Test]
+    public async Task PortalUnreachable_ReturnsContactSendFailed()
+    {
+        var user = await CreateUserAsync();
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Unreachable);
+
+        var pushFailed = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+
+        Assert.That(pushFailed.Success, Is.False);
+        Assert.That(pushFailed.Message, Is.EqualTo(ContactReasons.SendFailed));
+        await _client.DidNotReceiveWithAnyArgs().SendContactCodeAsync(default, default, default, default);
+
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.Accepted);
+        _client.SendContactCodeAsync(default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(false, false, null, null, null));
+        _client.ConfirmContactAsync(default, default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(false, false, null, null, null));
+
+        var sendFailed = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+        var confirmFailed = await Service.ConfirmAsync(user.Id,
+            new ContactConfirmModel { Channel = ContactChannels.Sms, Target = Phone, Code = "123456" },
+            CancellationToken.None);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs((IReadOnlyList<CentralStatusItem>)null);
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+
+        Assert.That(sendFailed.Message, Is.EqualTo(ContactReasons.SendFailed));
+        Assert.That(confirmFailed.Message, Is.EqualTo(ContactReasons.SendFailed));
+        Assert.That(status.Success, Is.False);
+        Assert.That(status.Model.Available, Is.False);
+    }
+
+    [Test]
+    public async Task SyncNotAccepted_StillSends_ThePortalDecides()
+    {
+        var user = await CreateUserAsync();
+        _client.SyncAsync(default, default).ReturnsForAnyArgs(CentralSyncOutcome.NotAccepted);
+
+        var result = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _client.ReceivedWithAnyArgs(1).SendContactCodeAsync(default, default, default, default);
+    }
+
+    [Test]
+    public async Task PortalRefusals_ArePassedThrough_WithResendAndTries()
+    {
+        var user = await CreateUserAsync();
+        _client.SendContactCodeAsync(default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(true, false, "ContactTooSoon", 42, null));
+        _client.ConfirmContactAsync(default, default, default, default, default)
+            .ReturnsForAnyArgs(new CentralContactReply(true, false, "ContactCodeWrong", null, 3));
+
+        var sent = await Service.SendCodeAsync(user.Id, Sms(Phone), CancellationToken.None);
+        var confirmed = await Service.ConfirmAsync(user.Id,
+            new ContactConfirmModel { Channel = ContactChannels.Sms, Target = "12345678", Code = "000000" },
+            CancellationToken.None);
+
+        Assert.That(sent.Success, Is.False);
+        Assert.That(sent.Message, Is.EqualTo("ContactTooSoon"));
+        Assert.That(sent.Model.ResendInSeconds, Is.EqualTo(42));
+        Assert.That(confirmed.Success, Is.False);
+        Assert.That(confirmed.Message, Is.EqualTo("ContactCodeWrong"));
+        Assert.That(confirmed.Model.TriesLeft, Is.EqualTo(3));
+        await _client.Received(1).ConfirmContactAsync(user.Id, ContactChannels.Sms, Phone, "000000",
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestCase("12345678", Phone)]
+    [TestCase("12 34-56 78", Phone)]
+    [TestCase("004512345678", Phone)]
+    [TestCase("+4512345678", Phone)]
+    [TestCase("+46701234567", "+46701234567")]
+    [TestCase("1234567", null)]
+    [TestCase("+0451234567", null)]
+    [TestCase("phone", null)]
+    [TestCase(null, null)]
+    public void ToE164_DanishByDefault(string input, string expected)
+        => Assert.That(ContactVerificationService.ToE164(input), Is.EqualTo(expected));
+}

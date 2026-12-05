@@ -335,6 +335,76 @@ public sealed class CentralIdentityClientTests
         Assert.That(stub.Bodies[0], Does.Contain("\"identifier\":\"jane.doe@example.org\""));
     }
 
+    [Test]
+    public async Task Status_ReadsContactFields()
+    {
+        var stub = new Stub(_ => Json("[{\"tenantUserId\":3,\"methods\":[],\"email\":\"jane.doe@example.org\"," +
+                                      "\"emailConfirmed\":true,\"phone\":\"+4512345678\",\"phoneConfirmed\":true}]"));
+        var row = (await Make(stub).StatusAsync(new[] { 3 }, CancellationToken.None))!.Single();
+        Assert.That(row.Email, Is.EqualTo("jane.doe@example.org"));
+        Assert.That(row.EmailConfirmed, Is.True);
+        Assert.That(row.Phone, Is.EqualTo("+4512345678"));
+        Assert.That(row.PhoneConfirmed, Is.True);
+    }
+
+    [Test]
+    public async Task SendContactCode_PostsContractBody_AndReadsSent()
+    {
+        var stub = new Stub(_ => Json("{\"sent\":true,\"resendInSeconds\":60}"));
+        var reply = await Make(stub).SendContactCodeAsync(7, "sms", "+4512345678", CancellationToken.None);
+        Assert.That(reply, Is.EqualTo(new CentralContactReply(true, true, null, 60, null)));
+        Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Post));
+        Assert.That(stub.Requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/central/contact/send-code"));
+        var body = System.Text.Json.JsonDocument.Parse(stub.Bodies[0]).RootElement;
+        Assert.That(body.EnumerateObject().Select(p => p.Name), Is.EqualTo(new[] { "tenantUserId", "channel", "target" }));
+        Assert.That(body.GetProperty("tenantUserId").GetInt32(), Is.EqualTo(7));
+        Assert.That(body.GetProperty("channel").GetString(), Is.EqualTo("sms"));
+        Assert.That(body.GetProperty("target").GetString(), Is.EqualTo("+4512345678"));
+    }
+
+    [Test]
+    public async Task SendContactCode_422_CarriesReasonAndResend()
+    {
+        var stub = new Stub(_ => Json("{\"reason\":\"ContactTooSoon\",\"resendInSeconds\":42}",
+            HttpStatusCode.UnprocessableEntity));
+        var reply = await Make(stub).SendContactCodeAsync(7, "email", "jane.doe@example.org", CancellationToken.None);
+        Assert.That(reply, Is.EqualTo(new CentralContactReply(true, false, "ContactTooSoon", 42, null)));
+    }
+
+    [Test]
+    public async Task ConfirmContact_PostsCode_200And422()
+    {
+        var stub = new Stub(_ => Json("{\"confirmed\":true}"));
+        Assert.That(await Make(stub).ConfirmContactAsync(7, "sms", "+4512345678", "123456", CancellationToken.None),
+            Is.EqualTo(new CentralContactReply(true, true, null, null, null)));
+        Assert.That(stub.Requests[0].RequestUri!.AbsolutePath, Is.EqualTo("/central/contact/confirm"));
+        Assert.That(stub.Bodies[0], Does.Contain("\"code\":\"123456\""));
+
+        var wrong = new Stub(_ => Json("{\"reason\":\"ContactCodeWrong\",\"triesLeft\":3}",
+            HttpStatusCode.UnprocessableEntity));
+        Assert.That(await Make(wrong).ConfirmContactAsync(7, "sms", "+4512345678", "000000", CancellationToken.None),
+            Is.EqualTo(new CentralContactReply(true, false, "ContactCodeWrong", null, 3)));
+    }
+
+    [TestCase(HttpStatusCode.InternalServerError, false)]
+    [TestCase(HttpStatusCode.TooManyRequests, false)]
+    [TestCase(HttpStatusCode.BadRequest, true)]
+    public async Task SendContactCode_OtherFailures_HaveNoReason(HttpStatusCode code, bool answered)
+    {
+        var stub = new Stub(_ => Json("{\"reason\":\"ContactLimit\"}", code));
+        var reply = await Make(stub).SendContactCodeAsync(7, "sms", "+4512345678", CancellationToken.None);
+        Assert.That(reply, Is.EqualTo(new CentralContactReply(answered, false, null, null, null)));
+    }
+
+    [Test]
+    public async Task SendContactCode_TransportFailure_IsUnanswered()
+    {
+        var reply = await Make(new ThrowingHandler(new HttpRequestException("down")))
+            .SendContactCodeAsync(7, "sms", "+4512345678", CancellationToken.None);
+        Assert.That(reply.Answered, Is.False);
+        Assert.That(reply.Ok, Is.False);
+    }
+
     [TestCase("Central", IdentityMode.Central)]
     [TestCase("central", IdentityMode.Central)]
     [TestCase("SHADOW", IdentityMode.Shadow)]

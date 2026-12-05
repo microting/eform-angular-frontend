@@ -7,4 +7,10 @@ export interface CentralLoginStatusModel {
   locked: boolean;
   /** "password" | "google" | "microsoft" | "facebook" | "apple" | "sms"; empty until first set up. */
   methods: string[];
+  /** The central copy's address and whether it is confirmed there. */
+  email: string | null;
+  emailConfirmed: boolean;
+  /** The central copy's number (E.164) and whether it is confirmed there. */
+  phone: string | null;
+  phoneConfirmed: boolean;
 }
