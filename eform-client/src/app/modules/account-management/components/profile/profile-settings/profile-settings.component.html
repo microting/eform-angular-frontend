@@ -108,11 +108,23 @@
         </div>
         <div class="mb-1 d-flex flex-column gap-1">
           <mat-label>{{ 'Theme' | translate }}</mat-label>
-          <mat-button-toggle-group id="themeMode" formControlName="themeMode" aria-label="{{ 'Theme' | translate }}">
-            <mat-button-toggle id="themeModeSystem" value="system">{{ 'Follow system' | translate }}</mat-button-toggle>
-            <mat-button-toggle id="themeModeLight" value="light">{{ 'Light' | translate }}</mat-button-toggle>
-            <mat-button-toggle id="themeModeDark" value="dark">{{ 'Dark' | translate }}</mat-button-toggle>
-          </mat-button-toggle-group>
+          <div class="segmented theme-mode-toggle" role="radiogroup" [attr.aria-label]="'Theme' | translate">
+            <button
+              #themeOption
+              *ngFor="let m of themeModes; let i = index"
+              type="button"
+              role="radio"
+              class="segmented-option"
+              [id]="m.id"
+              [class.active]="profileForm.value.themeMode === m.value"
+              [attr.aria-checked]="profileForm.value.themeMode === m.value"
+              [attr.tabindex]="profileForm.value.themeMode === m.value ? 0 : -1"
+              (click)="onThemeModeChange(m.value)"
+              (keydown)="onThemeModeKeydown($event, i)"
+            >
+              {{ m.label | translate }}
+            </button>
+          </div>
         </div>
       </div>
 

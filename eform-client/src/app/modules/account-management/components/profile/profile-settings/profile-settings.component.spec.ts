@@ -66,14 +66,44 @@ describe('ProfileSettingsComponent', () => {
     expect((updateUserSettings.mock.calls[0] as any[])[0].darkTheme).toBe(true);
   });
 
-  it('shows_ThreeOptions_InOrder', () => {
+  it('shows_ThreeOptions_InOrder_AsSegmentedRadiogroup', () => {
     const {fixture} = setup('system');
     fixture.detectChanges();
-    const toggles = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('mat-button-toggle')
-    );
-    expect(toggles.map((t) => t.getAttribute('value'))).toEqual(['system', 'light', 'dark']);
-    expect(toggles.map((t) => t.textContent!.trim())).toEqual(['Follow system', 'Light', 'Dark']);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('mat-button-toggle-group')).toBeNull();
+    expect(root.querySelector('.segmented[role="radiogroup"]')).not.toBeNull();
+    const options = Array.from(root.querySelectorAll('.segmented-option[role="radio"]'));
+    expect(options.map((o) => o.id)).toEqual(['themeModeSystem', 'themeModeLight', 'themeModeDark']);
+    expect(options.map((o) => o.textContent!.trim())).toEqual(['Follow system', 'Light', 'Dark']);
+    expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect(options.map((o) => o.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+  });
+
+  it('clickingAnOption_SetsTheFormValue', () => {
+    const {fixture, component} = setup('system');
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('#themeModeDark') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(component.profileForm.value.themeMode).toBe('dark');
+    expect(component.profileForm.get('themeMode')!.dirty).toBe(true);
+    expect(root.querySelector('#themeModeDark')!.classList.contains('active')).toBe(true);
+  });
+
+  it('arrowKeys_MoveTheSelection', () => {
+    const {fixture, component} = setup('system');
+    const root = fixture.nativeElement as HTMLElement;
+    const key = (id: string, k: string) => {
+      root.querySelector(id)!.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true}));
+      fixture.detectChanges();
+    };
+    key('#themeModeSystem', 'ArrowRight');
+    expect(component.profileForm.value.themeMode).toBe('light');
+    key('#themeModeLight', 'End');
+    expect(component.profileForm.value.themeMode).toBe('dark');
+    key('#themeModeDark', 'ArrowRight');
+    expect(component.profileForm.value.themeMode).toBe('system');
+    key('#themeModeSystem', 'ArrowLeft');
+    expect(component.profileForm.value.themeMode).toBe('dark');
   });
 
   it('save_DispatchesTheSavedMode', () => {
@@ -86,7 +116,7 @@ describe('ProfileSettingsComponent', () => {
   it('changingTheControl_WithoutSaving_DispatchesNoThemeMode', () => {
     const {fixture, component, dispatch} = setup('system');
     const toggle = (fixture.nativeElement as HTMLElement).querySelector(
-      '#themeModeDark button'
+      '#themeModeDark'
     ) as HTMLButtonElement;
     toggle.click();
     component.profileForm.patchValue({themeMode: 'light'});
