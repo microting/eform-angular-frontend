@@ -24,22 +24,16 @@ describe('SignOutComponent', () => {
     navigate = vi.fn().mockResolvedValue(true);
   });
 
-  it('never navigates inside the app once logout() is leaving for the portal, across repeated checks', () => {
-    logout = vi.fn().mockReturnValue(true);
-    const fixture = create();
-    fixture.detectChanges();
-    fixture.componentInstance.ngAfterViewChecked();
-    fixture.detectChanges();
+  it('never navigates itself: logout() owns the navigation (two would cancel each other in a loop)', () => {
+    for (const leaving of [true, false]) {
+      logout = vi.fn().mockReturnValue(leaving);
+      navigate.mockClear();
+      const fixture = create();
+      fixture.detectChanges();
+      fixture.detectChanges();
 
-    expect(logout).toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('keeps navigating to /auth when logout() stays in the app', () => {
-    logout = vi.fn().mockReturnValue(false);
-    const fixture = create();
-    fixture.detectChanges();
-
-    expect(navigate).toHaveBeenCalledWith(['/auth']);
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+    }
   });
 });

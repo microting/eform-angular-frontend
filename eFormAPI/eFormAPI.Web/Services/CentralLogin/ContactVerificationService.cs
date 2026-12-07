@@ -58,6 +58,8 @@ public sealed class ContactVerificationService(
         model.PhoneConfirmed = PhoneConfirmed(row, user.PhoneNumber);
         model.EmailConfirmed = EmailConfirmed(row, user.Email);
         model.Methods = row.Methods ?? new List<string>();
+        // Unknown (portal not answering): no "connect" offers rather than ones that may not work.
+        model.EnabledProviders = await centralClient.ProvidersAsync(ct) ?? new List<string>();
         return new OperationDataResult<ContactSelfStatusModel>(true, model);
     }
 

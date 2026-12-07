@@ -416,6 +416,39 @@ public class ContactVerificationServiceTests : DbTestFixture
     }
 
     [Test]
+    public async Task Status_CarriesTheProvidersEnabledOnThePortal()
+    {
+        var user = await CreateUserAsync();
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = user.Id, Email = user.Email, Methods = ["password"] }
+        });
+        _client.ProvidersAsync(default).ReturnsForAnyArgs(new List<string> { "apple" });
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+
+        Assert.That(status.Model.Available, Is.True);
+        Assert.That(status.Model.EnabledProviders, Is.EqualTo(new[] { "apple" }));
+    }
+
+    [Test]
+    public async Task Status_ProvidersUnknown_OffersNone_ButStaysAvailable()
+    {
+        var user = await CreateUserAsync();
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = user.Id, Email = user.Email, Methods = ["password", "google"] }
+        });
+        _client.ProvidersAsync(default).ReturnsForAnyArgs((List<string>)null);
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+
+        Assert.That(status.Model.Available, Is.True);
+        Assert.That(status.Model.EnabledProviders, Is.Empty, "unknown: offer no connect button rather than a dead one");
+        Assert.That(status.Model.Methods, Is.EqualTo(new[] { "password", "google" }));
+    }
+
+    [Test]
     public async Task Status_ConfirmedOnlyForTheNumberTheTenantHoldsNow()
     {
         var user = await CreateUserAsync(phone: "87654321");

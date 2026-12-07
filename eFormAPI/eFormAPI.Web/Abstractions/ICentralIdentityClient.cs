@@ -27,6 +27,9 @@ public interface ICentralIdentityClient
     /// <summary>GET /status, at most <c>CentralIdentityClient.StatusChunkSize</c> ids per request, merged; null when any request fails.</summary>
     Task<IReadOnlyList<CentralStatusItem>?> StatusAsync(int[] tenantUserIds, CancellationToken ct);
 
+    /// <summary>GET /providers: the login providers switched on at my.microting.com; null when any request fails.</summary>
+    Task<List<string>?> ProvidersAsync(CancellationToken ct);
+
     /// <summary>POST /contact/send-code. A 422 carries the portal's reason (and resendInSeconds when given).</summary>
     Task<CentralContactReply> SendContactCodeAsync(int tenantUserId, string channel, string target,
         CancellationToken ct);

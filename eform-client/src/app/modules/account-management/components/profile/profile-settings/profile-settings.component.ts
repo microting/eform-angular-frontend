@@ -42,7 +42,7 @@ import {
   ContactVerificationService,
 } from 'src/app/common/services/account/contact-verification.service';
 import { ContactVerificationComponent } from '../contact-verification/contact-verification.component';
-import { LoginMethodsComponent } from '../login-methods/login-methods.component';
+import { LoginMethodsComponent, hasLoginMethodRows } from '../login-methods/login-methods.component';
 
 @Component({
     selector: 'app-profile-settings',
@@ -74,6 +74,10 @@ export class ProfileSettingsComponent implements OnInit {
   userSettingsModel: UserSettingsModel = new UserSettingsModel();
   /** Phone, e-mail and Login-metoder; the sections stay hidden unless `available` (a my.microting.com account). */
   contactStatus: ContactStatusModel | null = null;
+  /** Login-metoder shows only with a connected provider or one switched on at my.microting.com. */
+  get showLoginMethods(): boolean {
+    return !!this.contactStatus && hasLoginMethodRows(this.contactStatus.methods, this.contactStatus.enabledProviders);
+  }
   googleAuthInfoModel: GoogleAuthInfoModel = new GoogleAuthInfoModel();
   timeZones: TimezonesModel = new TimezonesModel();
   getLanguagesSub$: Subscription;
