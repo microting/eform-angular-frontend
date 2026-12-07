@@ -58,6 +58,12 @@ public sealed class ContactVerificationService(
         model.PhoneConfirmed = PhoneConfirmed(row, user.PhoneNumber);
         model.EmailConfirmed = EmailConfirmed(row, user.Email);
         model.Methods = row.Methods ?? new List<string>();
+        // Providers can be connected only once the tenant logs in through my.microting.com in Central mode.
+        // When the portal does not answer, offer no connect buttons rather than ones that may not work.
+        if (identityMode.CurrentValue.ParsedMode == IdentityMode.Central)
+        {
+            model.EnabledProviders = await centralClient.ProvidersAsync(ct) ?? new List<string>();
+        }
         return new OperationDataResult<ContactSelfStatusModel>(true, model);
     }
 

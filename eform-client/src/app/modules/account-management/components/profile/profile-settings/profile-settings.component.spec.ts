@@ -19,6 +19,7 @@ const contactStatus = (overrides: Record<string, unknown> = {}) => ({
   email: 'jane.doe@example.org',
   emailConfirmed: false,
   methods: ['password'],
+  enabledProviders: ['apple'],
   ...overrides,
 });
 
@@ -173,6 +174,18 @@ describe('ProfileSettingsComponent', () => {
 
     it('shown_WhenAvailable', () => {
       const {fixture} = setup('system', {success: true, model: contactStatus()});
+      fixture.detectChanges();
+      expect(present(fixture)).toEqual(sections);
+    });
+
+    it('loginMethods_Hidden_WhenNoProviderIsEnabledOrConnected', () => {
+      const {fixture} = setup('system', {success: true, model: contactStatus({enabledProviders: []})});
+      fixture.detectChanges();
+      expect(present(fixture)).toEqual(['#contactPhoneSection', '#contactEmailSection']);
+    });
+
+    it('loginMethods_Shown_ForAConnectedProvider_EvenWhenNoneIsEnabled', () => {
+      const {fixture} = setup('system', {success: true, model: contactStatus({enabledProviders: [], methods: ['password', 'google']})});
       fixture.detectChanges();
       expect(present(fixture)).toEqual(sections);
     });

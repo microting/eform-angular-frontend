@@ -89,6 +89,9 @@ public sealed class CentralIdentityClient(
         return merged;
     }
 
+    public async Task<List<string>?> ProvidersAsync(CancellationToken ct)
+        => (await SendAsync<CentralProvidersReply>(HttpMethod.Get, "providers", null, ct)).Body?.Providers;
+
     public Task<CentralContactReply> SendContactCodeAsync(int tenantUserId, string channel, string target,
         CancellationToken ct)
         => ContactAsync("contact/send-code",

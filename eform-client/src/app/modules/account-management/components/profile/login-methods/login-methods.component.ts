@@ -19,7 +19,8 @@ export const LOGIN_PROVIDERS: LoginProvider[] = [
 
 /**
  * Login-metoder on Profile settings: the providers the user's my.microting.com account is connected to (✓),
- * and a branded "Forbind med …" link for each of the others. Connecting happens on the portal's Login-metoder
+ * and a branded "Forbind med …" link for each of the others that my.microting.com has switched on
+ * (`enabledProviders`). Connecting happens on the portal's Login-metoder
  * page (it needs the portal's own session), so the links open that page in a new tab.
  * Logos: the official marks, as on the portal's central login (inline SVG, no image requests).
  * Styles: scss/components/_provider-buttons.scss.
@@ -30,9 +31,11 @@ export const LOGIN_PROVIDERS: LoginProvider[] = [
   host: {class: 'login-methods'},
   imports: [NgTemplateOutlet, MatIcon, TranslatePipe],
   template: `
-    <div class="helper">
-      {{ 'Connect an account so you can log in with it on my.microting.com. You must be logged in to connect.' | translate }}
-    </div>
+    @if (notConnected.length > 0) {
+      <div class="helper">
+        {{ 'Connect an account so you can log in with it on my.microting.com. You must be logged in to connect.' | translate }}
+      </div>
+    }
     @if (connected.length > 0) {
       <ul class="login-methods__list" id="loginMethodsConnected">
         @for (provider of connected; track provider.id) {
@@ -97,19 +100,26 @@ export const LOGIN_PROVIDERS: LoginProvider[] = [
 export class LoginMethodsComponent {
   /** The status' `methods`; `password` and anything unknown are left out of the provider rows. */
   @Input() methods: string[] = [];
+  /** The providers switched on at my.microting.com; only these are offered to connect. */
+  @Input() enabledProviders: string[] = [];
 
   readonly profileUrl = centralProfileUrl();
   readonly connectKey = 'Connect with {{provider}}';
 
   get connected(): LoginProvider[] {
-    return LOGIN_PROVIDERS.filter((p) => this.has(p.id));
+    return LOGIN_PROVIDERS.filter((p) => includesId(this.methods, p.id));
   }
 
   get notConnected(): LoginProvider[] {
-    return LOGIN_PROVIDERS.filter((p) => !this.has(p.id));
+    return LOGIN_PROVIDERS.filter((p) => !includesId(this.methods, p.id) && includesId(this.enabledProviders, p.id));
   }
+}
 
-  private has(id: string): boolean {
-    return (this.methods ?? []).some((m) => m?.toLowerCase() === id);
-  }
+/** Whether the section has anything to show: a connected provider or one that can be connected. */
+export function hasLoginMethodRows(methods: string[] | null | undefined, enabledProviders: string[] | null | undefined): boolean {
+  return LOGIN_PROVIDERS.some((p) => includesId(methods, p.id) || includesId(enabledProviders, p.id));
+}
+
+function includesId(list: string[] | null | undefined, id: string): boolean {
+  return (list ?? []).some((m) => m?.toLowerCase() === id);
 }

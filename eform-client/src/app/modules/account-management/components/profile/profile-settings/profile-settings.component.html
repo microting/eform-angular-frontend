@@ -153,10 +153,13 @@
           </div>
         }
 
-        <div class="d-flex flex-column gap-12" id="loginMethodsSection">
-          <h2>{{ 'Login methods' | translate }}</h2>
-          <app-login-methods [methods]="contactStatus.methods"></app-login-methods>
-        </div>
+        @if (showLoginMethods) {
+          <div class="d-flex flex-column gap-12" id="loginMethodsSection">
+            <h2>{{ 'Login methods' | translate }}</h2>
+            <app-login-methods [methods]="contactStatus.methods"
+                               [enabledProviders]="contactStatus.enabledProviders"></app-login-methods>
+          </div>
+        }
       }
 
       <div class="d-flex flex-column gap-12" *ngIf="selectCurrentUserIsAdmin$ | async">

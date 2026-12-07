@@ -236,6 +236,14 @@ public sealed class ContactSelfStatusModel
     public string? Email { get; set; }
     public bool EmailConfirmed { get; set; }
     public List<string> Methods { get; set; } = new();
+    /// <summary>The login providers switched on at my.microting.com; empty when unknown or the tenant is not in Central mode.</summary>
+    public List<string> EnabledProviders { get; set; } = new();
+}
+
+/// <summary>GET {ServerUrl}/providers: the portal's public list of active login providers.</summary>
+public sealed class CentralProvidersReply
+{
+    public List<string> Providers { get; set; } = new();
 }
 
 /// <summary>One row of GET api/identity/contact/status, per asked e-mail.</summary>
