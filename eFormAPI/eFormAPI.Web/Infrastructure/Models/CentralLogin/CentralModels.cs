@@ -236,7 +236,7 @@ public sealed class ContactSelfStatusModel
     public string? Email { get; set; }
     public bool EmailConfirmed { get; set; }
     public List<string> Methods { get; set; } = new();
-    /// <summary>The login providers switched on at my.microting.com; empty when unknown.</summary>
+    /// <summary>The login providers switched on at my.microting.com; empty when unknown or the tenant is not in Central mode.</summary>
     public List<string> EnabledProviders { get; set; } = new();
 }
 

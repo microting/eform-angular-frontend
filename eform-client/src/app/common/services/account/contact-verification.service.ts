@@ -15,7 +15,7 @@ export interface ContactStatusModel {
   emailConfirmed: boolean;
   /** The account's login methods, lower case: `password`, `google`, `microsoft`, `facebook`, `apple`. */
   methods: string[];
-  /** The login providers switched on at my.microting.com, lower case; empty when unknown. */
+  /** The providers switched on at my.microting.com; empty when unknown or the tenant is not in Central mode yet. */
   enabledProviders: string[];
 }
 

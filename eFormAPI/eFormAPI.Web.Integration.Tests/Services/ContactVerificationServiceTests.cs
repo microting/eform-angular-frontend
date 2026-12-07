@@ -432,6 +432,25 @@ public class ContactVerificationServiceTests : DbTestFixture
     }
 
     [Test]
+    public async Task Status_ShadowTenant_OffersNoProviders_AndDoesNotAskThePortal()
+    {
+        // Owner's rule: providers are connected only once the tenant logs in through my.microting.com (Central).
+        _mode.Mode = "Shadow";
+        var user = await CreateUserAsync();
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = user.Id, Email = user.Email, Methods = ["password"] }
+        });
+        _client.ProvidersAsync(default).ReturnsForAnyArgs(new List<string> { "apple" });
+
+        var status = await Service.GetStatusAsync(user.Id, CancellationToken.None);
+
+        Assert.That(status.Model.Available, Is.True, "phone and e-mail verification stay available in Shadow");
+        Assert.That(status.Model.EnabledProviders, Is.Empty);
+        await _client.DidNotReceiveWithAnyArgs().ProvidersAsync(default);
+    }
+
+    [Test]
     public async Task Status_ProvidersUnknown_OffersNone_ButStaysAvailable()
     {
         var user = await CreateUserAsync();
