@@ -157,7 +157,10 @@ test.describe('Profile settings - contact verification', () => {
   });
 
   test('Login-metoder: connected providers with a check, branded buttons for the others', async () => {
-    statusReply = ok(status({ methods: ['password', 'google'] }));
+    statusReply = ok(status({
+      methods: ['password', 'google'],
+      enabledProviders: ['apple', 'google', 'microsoft', 'facebook'],
+    }));
     await openSettings();
 
     const section = page.locator('#loginMethodsSection');
@@ -184,5 +187,21 @@ test.describe('Profile settings - contact verification', () => {
     const portal = await popup;
     await portal.waitForURL(PORTAL_LOGIN_METHODS);
     await portal.close();
+  });
+
+  test('Login-metoder: only providers switched on at my.microting.com are offered', async () => {
+    statusReply = ok(status({ methods: ['password'], enabledProviders: ['apple'] }));
+    await openSettings();
+
+    const buttons = page.locator('#loginMethodsSection a.central-provider-btn');
+    await expect(buttons).toHaveText(['Forbind med Apple']);
+  });
+
+  test('Login-metoder: hidden when no provider is switched on and none is connected', async () => {
+    statusReply = ok(status({ methods: ['password'], enabledProviders: [] }));
+    await openSettings();
+
+    await expect(page.locator('#contactPhoneSection')).toBeVisible();
+    await expect(page.locator('#loginMethodsSection')).toHaveCount(0);
   });
 });
