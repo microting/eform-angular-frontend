@@ -14,6 +14,7 @@ import {defer, Observable, of, throwError} from 'rxjs';
 import {ToastrService} from 'ngx-toastr';
 import {HttpErrorInterceptor, isLoginRateLimitedUrl, retryAfterSeconds} from './http-error.interceptor';
 import {SKIP_LOADER} from './loader-interceptor.service';
+import {BACKGROUND_CHECK} from './background-check.token';
 import {TranslateService} from '@ngx-translate/core';
 import {AuthStateService} from 'src/app/common/store';
 import {LoaderService} from 'src/app/common/services';
@@ -269,6 +270,56 @@ describe('HttpErrorInterceptor', () => {
       interceptor.intercept(new HttpRequest('POST', badUrl, {}), handler).subscribe({})
     ).not.toThrow();
     expect(authStateService.logout).toHaveBeenCalled();
+  });
+
+  describe('background check (BACKGROUND_CHECK)', () => {
+    // api/account/central-logout at session start, possibly still carrying an expired stored token.
+    const checkUrl = '/api/account/central-logout';
+    const check = new HttpRequest('GET', checkUrl, {
+      headers: new HttpHeaders({Authorization: 'Bearer expired-token'}),
+      context: new HttpContext().set(SKIP_LOADER, true).set(BACKGROUND_CHECK, true),
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([401, 403])('passes a %i through to the caller: no logout, no token refresh, no retry', (status) => {
+      const handler = new ScriptedHandler([() => httpError(status, checkUrl), () => okResponse()]);
+      let receivedError: HttpErrorResponse | null = null;
+      interceptor.intercept(check, handler).subscribe({error: (error) => (receivedError = error)});
+      vi.advanceTimersByTime(10 * 15000);
+
+      expect(handler.requests).toHaveLength(1);
+      expect(authStateService.logout).not.toHaveBeenCalled();
+      expect(authStateService.refreshToken).not.toHaveBeenCalled();
+      expect(loaderService.setLoading).not.toHaveBeenCalled();
+      expect(receivedError!.status).toBe(status);
+    });
+
+    it.each([0, 502, 503, 504])('does not retry a %i and leaves the loader alone', (status) => {
+      const handler = new ScriptedHandler([() => httpError(status, checkUrl), () => okResponse()]);
+      let receivedError: HttpErrorResponse | null = null;
+      const subscription = interceptor.intercept(check, handler).subscribe({error: (error) => (receivedError = error)});
+      vi.advanceTimersByTime(10 * 15000);
+
+      expect(handler.requests).toHaveLength(1);
+      expect(receivedError!.status).toBe(status);
+      expect(loaderService.setLoading).not.toHaveBeenCalled();
+      expect(toastrService.error).not.toHaveBeenCalled();
+      subscription.unsubscribe();
+    });
+
+    it('still logs out on a 401 from the same URL without the token (the flag, not the path, exempts it)', () => {
+      const handler = new ScriptedHandler([() => httpError(401, checkUrl)]);
+      interceptor.intercept(new HttpRequest('GET', checkUrl), handler).subscribe();
+
+      expect(authStateService.logout).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('failed writes and read retries', () => {

@@ -94,11 +94,23 @@ public class AccountController(
             return new OperationDataResult<bool>(true, false);
         }
 
-        var user = await userService.GetCurrentUserAsync();
-        var linked = user != null
-                     && (await userManager.GetLoginsAsync(user))
-                     .Any(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral);
-        return new OperationDataResult<bool>(true, linked);
+        return new OperationDataResult<bool>(true, await IsCentralLinkedAsync(await userService.GetCurrentUserAsync()));
+    }
+
+    // GET api/account/central-logout
+    // True only in Central mode for a user with a my.microting.com central account: logout then ends on
+    // the portal (where that user signs in again). Unlinked users, and Shadow/Local tenants, keep the
+    // tenant's own login page. Chooses a redirect only; it grants nothing.
+    [HttpGet]
+    [Route("api/account/central-logout")]
+    public async Task<OperationDataResult<bool>> HasCentralLogout()
+    {
+        if (identityMode.CurrentValue.ParsedMode != IdentityMode.Central)
+        {
+            return new OperationDataResult<bool>(true, false);
+        }
+
+        return new OperationDataResult<bool>(true, await IsCentralLinkedAsync(await userService.GetCurrentUserAsync()));
     }
 
     // POST api/account/user-settings
@@ -278,7 +290,12 @@ public class AccountController(
     // Reads the link only to choose where the reset mail comes from; it grants nothing.
     private async Task<bool> HasCentralAccountAsync(string email)
     {
-        var user = await userManager.FindByEmailAsync(email);
+        return await IsCentralLinkedAsync(await userManager.FindByEmailAsync(email));
+    }
+
+    // Whether the user has a my.microting.com central account (a MyMicrotingCentral login).
+    private async Task<bool> IsCentralLinkedAsync(EformUser user)
+    {
         return user != null
                && (await userManager.GetLoginsAsync(user))
                .Any(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral);

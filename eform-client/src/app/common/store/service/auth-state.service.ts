@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import {AppSettingsService, AuthService, LocaleService, UserSettingsService} from 'src/app/common/services';
 import {AuthResponseModel, LoginRequestModel, OperationDataResult, UserClaimsModel, UserInfoModel,} from 'src/app/common/models';
-import {BehaviorSubject, catchError, of, switchMap, take, zip} from 'rxjs';
+import {BehaviorSubject, EMPTY, catchError, of, switchMap, take, zip} from 'rxjs';
 import {ThemeMode} from 'src/app/common/services/theme-mode.service';
 import {Router} from '@angular/router';
 import {Locale} from 'date-fns';
@@ -28,7 +28,12 @@ import {snakeToCamel} from 'src/app/common/helpers';
 import {filter, tap} from 'rxjs/operators';
 import {translates} from 'src/assets/i18n/translates';
 import {Platform} from '@angular/cdk/platform';
-import {centralSignedOutUrl, clearCentralLoginOrigin, takeCentralLoginOrigin} from 'src/app/modules/auth/central-state';
+import {
+  centralSignedOutUrl,
+  clearCentralLoginOrigin,
+  markCentralLoginOrigin,
+  takeCentralLoginOrigin,
+} from 'src/app/modules/auth/central-state';
 
 @Injectable({providedIn: 'root'})
 export class AuthStateService {
@@ -55,6 +60,7 @@ export class AuthStateService {
     this.platformInfo = this.getPlatformInfo();
     this.selectCurrentUserLocale$.subscribe((locale) => this.currentLocale = locale);
     this.selectCurrentUserClaims$.subscribe((claims) => this.claims = claims);
+    this.markCentralLogoutOnSessionStart();
   }
 
   isConnectionStringExistLoading = false;
@@ -130,6 +136,27 @@ export class AuthStateService {
           .subscribe();
       }),
     ).subscribe();
+  }
+
+  /**
+   * Central tenant + a user with a my.microting.com account: mark the session so logout() ends on the portal,
+   * however the user signed in. Asked once each time the session becomes authenticated: a login
+   * (completeLogin's loadAuthSuccess, after it cleared any previous mark) and a reload with a stored token
+   * (AuthSyncStorageService's loadAuthState) both flip isAuth to true; token refreshes and navigation do not.
+   * A false answer or an error never clears a mark (a login through the portal button stays marked), and a
+   * logout while the request is in flight cancels it, so a late answer cannot mark the signed-out browser.
+   */
+  private markCentralLogoutOnSessionStart() {
+    // store.select already drops repeated values, so only a change of isAuth reaches switchMap.
+    this.selectIsAuth$.pipe(
+      switchMap((isAuth) => isAuth
+        ? this.userSettings.getCentralLogout().pipe(catchError(() => EMPTY))
+        : EMPTY),
+    ).subscribe((result) => {
+      if (result?.success && result.model === true) {
+        markCentralLoginOrigin();
+      }
+    });
   }
 
   initLocale() {
