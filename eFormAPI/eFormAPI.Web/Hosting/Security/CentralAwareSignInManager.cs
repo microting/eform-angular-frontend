@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 
 namespace eFormAPI.Web.Hosting.Security;
 
@@ -258,7 +259,8 @@ public class CentralAwareSignInManager(
         AccountId = accountId,
         PasswordHash = user.PasswordHash,
         SecurityStamp = user.SecurityStamp ?? "",
-        Email = user.Email,
+        // "" clears a former address; the synthetic one never leaves the tenant.
+        Email = PhoneOnlyLogin.IsSynthetic(user.Email) ? "" : user.Email,
         UserName = user.UserName,
         // The portal reads null as "no change" and only "" as clearing the number.
         PhoneNumber = string.IsNullOrWhiteSpace(user.PhoneNumber) ? "" : user.PhoneNumber,

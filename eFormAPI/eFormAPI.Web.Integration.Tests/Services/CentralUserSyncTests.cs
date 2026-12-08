@@ -20,6 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using NSubstitute;
 using NUnit.Framework;
@@ -554,6 +555,141 @@ public class CentralUserSyncTests : DbTestFixture
         _created.AddRange(users.Select(u => u.Id));
 
         Assert.That(CreateRequests, Has.Count.EqualTo(1), "one unanswered call, the other users are skipped");
+    }
+
+    // ---------------- phone-only users ----------------
+
+    private static string UniquePhone() => $"+45{Random.Shared.Next(20000000, 99999999)}";
+
+    private async Task<EformUser> CreatePhoneOnlyUserAsync(string e164)
+    {
+        var user = NewUser(PhoneOnlyLogin.SyntheticEmail(e164));
+        user.UserName = e164;
+        user.PhoneNumber = e164;
+        var created = await UserManager.CreateAsync(user);
+        Assert.That(created.Succeeded, Is.True, string.Join(" ", created.Errors.Select(e => e.Description)));
+        _created.Add(user.Id);
+        return user;
+    }
+
+    private async Task<(string UserName, string Email, string Phone)> LoginAsync(int userId)
+    {
+        await using var scope = _provider.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<BaseDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == userId).Select(u => new { u.UserName, u.Email, u.PhoneNumber }).SingleAsync();
+        return (row.UserName, row.Email, row.PhoneNumber);
+    }
+
+    [Test]
+    public async Task PhoneOnlyUser_IsEligible_CreatePayloadEmailNull_PhoneE164()
+    {
+        _mode.Mode = "Central";
+        CentralCreates($"central-{Guid.NewGuid():N}");
+        var phone = UniquePhone();
+
+        var user = await CreatePhoneOnlyUserAsync(phone);
+
+        var request = CreateRequests.Single();
+        Assert.That(request.TenantUserId, Is.EqualTo(user.Id));
+        Assert.That(request.Email, Is.Null, "the synthetic address never leaves the tenant");
+        Assert.That(request.PhoneNumber, Is.EqualTo(phone));
+        Assert.That(request.UserName, Is.EqualTo(phone));
+        Assert.That((await StoredLinksAsync(user.Id)).Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task PhoneOnlyUser_SyncPayload_EmailEmptyString()
+    {
+        _mode.Mode = "Local";
+        var user = await CreatePhoneOnlyUserAsync(UniquePhone());
+        await AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, "central-phone-only");
+        _mode.Mode = "Shadow";
+        user.FirstName = "Janet";
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+
+        Assert.That(Synced.Single().Email, Is.EqualTo(""), "an empty string clears a former address centrally");
+    }
+
+    [Test]
+    public async Task NormalUser_Payloads_Unchanged()
+    {
+        _mode.Mode = "Central";
+        CentralCreates($"central-{Guid.NewGuid():N}");
+        var email = UniqueEmail();
+        var user = await CreateUserAsync(phrase: null, email: email);
+        Assert.That(CreateRequests.Single().Email, Is.EqualTo(email));
+
+        user.FirstName = "Janet";
+        Assert.That((await UserManager.UpdateAsync(user)).Succeeded, Is.True);
+        Assert.That(Synced.Single().Email, Is.EqualTo(email));
+    }
+
+    private async Task<(EformUser User, string AccountId)> CreateLinkedPhoneOnlyAsync(string e164)
+    {
+        _mode.Mode = "Local";
+        var user = await CreatePhoneOnlyUserAsync(e164);
+        var accountId = $"central-{Guid.NewGuid():N}";
+        await AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, accountId);
+        _mode.Mode = "Central";
+        return (user, accountId);
+    }
+
+    [Test]
+    public async Task MirrorPhone_PhoneOnlyUser_RenamesLogin()
+    {
+        var (user, accountId) = await CreateLinkedPhoneOnlyAsync(UniquePhone());
+        var newPhone = UniquePhone();
+        var payload = Mirror(user.Id, accountId);
+        payload.PhoneNumber = newPhone;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var stored = await LoginAsync(user.Id);
+        Assert.That(stored.UserName, Is.EqualTo(newPhone));
+        Assert.That(stored.Email, Is.EqualTo(PhoneOnlyLogin.SyntheticEmail(newPhone)));
+        Assert.That(stored.Phone, Is.EqualTo(newPhone));
+        Assert.That(await UserManager.FindByNameAsync(newPhone), Is.Not.Null);
+        Assert.That(Synced, Is.Empty);
+    }
+
+    [Test]
+    public async Task MirrorPhone_NormalUser_KeepsUserName()
+    {
+        var (user, accountId) = await CreateLinkedUserAsync();
+        _mode.Mode = "Central";
+        var before = await LoginAsync(user.Id);
+        var newPhone = UniquePhone();
+        var payload = Mirror(user.Id, accountId);
+        payload.PhoneNumber = newPhone;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var stored = await LoginAsync(user.Id);
+        Assert.That(stored.UserName, Is.EqualTo(before.UserName));
+        Assert.That(stored.Email, Is.EqualTo(before.Email));
+        Assert.That(stored.Phone, Is.EqualTo(newPhone));
+    }
+
+    [Test]
+    public async Task MirrorEmail_PhoneOnlyUser_MovesToEmailShape()
+    {
+        var phone = UniquePhone();
+        var (user, accountId) = await CreateLinkedPhoneOnlyAsync(phone);
+        var address = UniqueEmail();
+        var payload = Mirror(user.Id, accountId);
+        payload.Email = address;
+        payload.UserName = address;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var stored = await LoginAsync(user.Id);
+        Assert.That(stored.UserName, Is.EqualTo(address));
+        Assert.That(stored.Email, Is.EqualTo(address));
+        Assert.That(stored.Phone, Is.EqualTo(phone), "the phone is kept");
+        Assert.That(await UserManager.FindByNameAsync(phone), Is.Null);
     }
 
     // ---------------- central → tenant mirror ----------------

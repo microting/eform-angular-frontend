@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 
 namespace eFormAPI.Web.Hosting.CentralLogin;
 
@@ -349,7 +350,8 @@ public sealed class CentralUserSyncInterceptor(
     private static CentralCreateAccountPayload CreateAccountPayload(EformUser user) => new()
     {
         TenantUserId = user.Id,
-        Email = user.Email,
+        // A phone-only user has no e-mail: the synthetic address never leaves the tenant.
+        Email = PhoneOnlyLogin.IsSynthetic(user.Email) ? null : user.Email,
         UserName = user.UserName ?? "",
         PhoneNumber = user.PhoneNumber,
         PasswordHash = user.PasswordHash,
