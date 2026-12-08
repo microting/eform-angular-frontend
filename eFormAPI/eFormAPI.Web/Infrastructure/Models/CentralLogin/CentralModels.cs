@@ -125,6 +125,10 @@ public sealed class CentralStatusItem
     /// <summary>The central copy's number, E.164.</summary>
     public string? Phone { get; set; }
     public bool PhoneConfirmed { get; set; }
+    /// <summary>An open code exists for the account's current number (absent from an older portal: false).</summary>
+    public bool SmsPending { get; set; }
+    /// <summary>An open code exists for the account's current e-mail (absent from an older portal: false).</summary>
+    public bool EmailPending { get; set; }
 }
 
 /// <summary>POST /contact/send-code.</summary>
@@ -235,6 +239,8 @@ public sealed class ContactSelfStatusModel
     public bool PhoneConfirmed { get; set; }
     public string? Email { get; set; }
     public bool EmailConfirmed { get; set; }
+    public bool SmsPending { get; set; }
+    public bool EmailPending { get; set; }
     public List<string> Methods { get; set; } = new();
     /// <summary>The login providers switched on at my.microting.com; empty when unknown or the tenant is not in Central mode.</summary>
     public List<string> EnabledProviders { get; set; } = new();
@@ -246,7 +252,7 @@ public sealed class CentralProvidersReply
     public List<string> Providers { get; set; } = new();
 }
 
-/// <summary>One row of GET api/identity/contact/status, per asked e-mail.</summary>
+/// <summary>One row of GET api/identity/contact/status, per asked key (an e-mail, or a phone for phone-only users; Email is empty for them).</summary>
 public sealed class ContactUserStatusModel
 {
     public string Email { get; set; } = "";
@@ -256,4 +262,8 @@ public sealed class ContactUserStatusModel
     public string? Phone { get; set; }
     public bool PhoneConfirmed { get; set; }
     public bool EmailConfirmed { get; set; }
+    public bool SmsPending { get; set; }
+    public bool EmailPending { get; set; }
+    /// <summary>The tenant is in a central mode, the portal answered, and this user has no usable central account.</summary>
+    public bool NotLinked { get; set; }
 }

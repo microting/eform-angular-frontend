@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
+using eFormAPI.Web.Hosting.CentralLogin;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
@@ -12,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 
 namespace eFormAPI.Web.Services.CentralLogin;
@@ -42,7 +44,7 @@ public sealed class ContactVerificationService(
     public async Task<OperationDataResult<ContactSelfStatusModel>> GetStatusAsync(int userId, CancellationToken ct)
     {
         var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        var model = new ContactSelfStatusModel { Phone = user?.PhoneNumber, Email = user?.Email };
+        var model = new ContactSelfStatusModel { Phone = user?.PhoneNumber, Email = DisplayEmail(user?.Email) };
         if (await EligibleAccountIdAsync(user, ct) == null)
         {
             return new OperationDataResult<ContactSelfStatusModel>(true, model);
@@ -57,6 +59,8 @@ public sealed class ContactVerificationService(
         model.Available = true;
         model.PhoneConfirmed = PhoneConfirmed(row, user.PhoneNumber);
         model.EmailConfirmed = EmailConfirmed(row, user.Email);
+        model.SmsPending = row.SmsPending;
+        model.EmailPending = row.EmailPending;
         model.Methods = row.Methods ?? new List<string>();
         // Providers can be connected only once the tenant logs in through my.microting.com in Central mode.
         // When the portal does not answer, offer no connect buttons rather than ones that may not work.
@@ -77,75 +81,103 @@ public sealed class ContactVerificationService(
 
     public async Task<OperationDataResult<ContactSendResultModel>> SendCodeByEmailAsync(ContactAdminSendModel model,
         CancellationToken ct)
-        => await SendCodeAsync(await FindByEmailAsync(model?.Email, ct), model, ct);
+        => await SendCodeAsync(await FindByKeyAsync(model?.Email, ct), model, ct);
 
     public async Task<OperationDataResult<ContactConfirmResultModel>> ConfirmByEmailAsync(
         ContactAdminConfirmModel model, CancellationToken ct)
-        => await ConfirmAsync(await FindByEmailAsync(model?.Email, ct), model, ct);
+        => await ConfirmAsync(await FindByKeyAsync(model?.Email, ct), model, ct);
 
-    public async Task<OperationDataResult<List<ContactUserStatusModel>>> GetStatusByEmailsAsync(string[] emails,
+    public async Task<OperationDataResult<List<ContactUserStatusModel>>> GetStatusByEmailsAsync(string[] keys,
         CancellationToken ct)
     {
-        var asked = (emails ?? [])
-            .Where(e => !string.IsNullOrWhiteSpace(e))
-            .Select(e => e.Trim())
-            .DistinctBy(Normalize)
+        // A key without '@' is a phone (a phone-only user's login name), a key with one is an e-mail.
+        var asked = (keys ?? [])
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Select(k => k.Trim())
+            .DistinctBy(KeyIdentity)
             .ToList();
-        var normalized = asked.Select(Normalize).ToList();
-        var users = (await dbContext.Users.AsNoTracking()
-                .Where(u => normalized.Contains(u.NormalizedEmail))
-                .Select(u => new { u.Id, u.NormalizedEmail, u.Email, u.PhoneNumber })
-                .ToListAsync(ct))
-            // An address two users share names nobody.
-            .GroupBy(u => u.NormalizedEmail)
-            .Where(g => g.Count() == 1)
+        var emails = asked.Where(IsEmailKey).Select(Normalize).ToList();
+        var phones = asked.Where(k => !IsEmailKey(k)).Select(PhoneOnlyLogin.ToE164).OfType<string>().ToList();
+        var found = await dbContext.Users.AsNoTracking()
+            .Where(u => emails.Contains(u.NormalizedEmail) || phones.Contains(u.UserName))
+            .ToListAsync(ct);
+        // An address (or number) two users share names nobody.
+        var byEmail = found.GroupBy(u => u.NormalizedEmail).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single());
+        var byUserName = found.GroupBy(u => u.UserName).Where(g => g.Count() == 1)
             .ToDictionary(g => g.Key, g => g.Single());
 
-        var rows = asked.Select(email => new ContactUserStatusModel
+        var matched = asked.Select(key => (Key: key, User: FindUser(key))).ToList();
+        EformUser? FindUser(string key)
         {
-            Email = email,
-            UserId = users.TryGetValue(Normalize(email), out var u) ? u.Id : null,
+            if (IsEmailKey(key))
+            {
+                return byEmail.GetValueOrDefault(Normalize(key));
+            }
+
+            var e164 = PhoneOnlyLogin.ToE164(key);
+            return e164 != null ? byUserName.GetValueOrDefault(e164) : null;
+        }
+
+        var rows = matched.Select(m => new ContactUserStatusModel
+        {
+            Email = m.User != null ? DisplayEmail(m.User.Email) : IsEmailKey(m.Key) ? m.Key : "",
+            UserId = m.User?.Id,
         }).ToList();
         if (!CentralActive)
         {
             return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
         }
 
-        // User Id 1 and delegated principals are never available (see EligibleAccountIdAsync).
-        var userIds = users.Values.Select(x => x.Id).Where(id => id > 1).ToArray();
+        // Users with a usable central account: not user Id 1, a delegated principal, staff or a placeholder
+        // (see EligibleAccountIdAsync), and linked.
+        var candidates = matched.Where(m => m.User != null).Select(m => m.User!)
+            .Where(u => CentralUserSyncInterceptor.HasCentralIdentity(u, identityMode.CurrentValue))
+            .Select(u => u.Id).ToArray();
         var linkedIds = await dbContext.UserLogins
-            .Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral && userIds.Contains(l.UserId))
+            .Where(l => l.LoginProvider == ExternalLoginProviders.MyMicrotingCentral && candidates.Contains(l.UserId))
             .Where(l => !dbContext.UserLogins.Any(d =>
                 d.UserId == l.UserId && d.LoginProvider == ExternalLoginProviders.MyMicrotingDelegated))
             .Select(l => l.UserId)
             .Distinct()
             .OrderBy(id => id)
             .ToArrayAsync(ct);
-        if (linkedIds.Length == 0)
+
+        var byUser = new Dictionary<int, CentralStatusItem>();
+        if (linkedIds.Length > 0)
         {
-            return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
+            var status = await centralClient.StatusAsync(linkedIds, ct);
+            if (status == null)
+            {
+                // Not linked is only said when the portal answered: no answer says nothing.
+                return new OperationDataResult<List<ContactUserStatusModel>>(false, ContactReasons.StatusUnavailable,
+                    rows);
+            }
+
+            byUser = status.GroupBy(s => s.TenantUserId).ToDictionary(g => g.Key, g => g.First());
         }
 
-        var status = await centralClient.StatusAsync(linkedIds, ct);
-        if (status == null)
+        for (var i = 0; i < rows.Count; i++)
         {
-            return new OperationDataResult<List<ContactUserStatusModel>>(false, ContactReasons.StatusUnavailable,
-                rows);
-        }
-
-        var byUser = status.GroupBy(s => s.TenantUserId).ToDictionary(g => g.Key, g => g.First());
-        foreach (var row in rows)
-        {
-            if (row.UserId is not { } id || !byUser.TryGetValue(id, out var central))
+            if (rows[i].UserId is not { } id)
             {
                 continue;
             }
 
-            var user = users[Normalize(row.Email)];
-            row.Available = true;
-            row.Phone = user.PhoneNumber;
-            row.PhoneConfirmed = PhoneConfirmed(central, user.PhoneNumber);
-            row.EmailConfirmed = EmailConfirmed(central, user.Email);
+            if (!byUser.TryGetValue(id, out var central))
+            {
+                // A linked user the portal returned no row for is unknown, not unlinked.
+                rows[i].NotLinked = !linkedIds.Contains(id);
+                continue;
+            }
+
+            var user = matched[i].User!;
+            rows[i].Available = true;
+            rows[i].Phone = user.PhoneNumber;
+            rows[i].PhoneConfirmed = PhoneConfirmed(central, user.PhoneNumber);
+            rows[i].EmailConfirmed = EmailConfirmed(central, user.Email);
+            rows[i].SmsPending = central.SmsPending;
+            rows[i].EmailPending = central.EmailPending;
         }
 
         return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
@@ -216,38 +248,15 @@ public sealed class ContactVerificationService(
             return ToE164(value);
         }
 
+        // A phone-only user's e-mail is a placeholder: never a target.
         return channel == ContactChannels.Email && !string.IsNullOrWhiteSpace(value) && !string.IsNullOrWhiteSpace(user.Email)
-               && Normalize(value) == Normalize(user.Email)
+               && !PhoneOnlyLogin.IsSynthetic(user.Email) && Normalize(value) == Normalize(user.Email)
             ? user.Email
             : null;
     }
 
-    /// <summary>
-    /// E.164 as my.microting.com stores it (CentralAccountService.ToE164), and 8 digits alone are a Danish
-    /// number (+45). Spaces and dashes are dropped, a leading 00 is +. Null when it is not a number.
-    /// </summary>
-    public static string? ToE164(string? phone)
-    {
-        if (string.IsNullOrWhiteSpace(phone))
-        {
-            return null;
-        }
-
-        var compact = new string(phone.Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
-        if (compact.StartsWith("00", StringComparison.Ordinal))
-        {
-            compact = "+" + compact[2..];
-        }
-        else if (compact.Length == 8 && compact.All(char.IsAsciiDigit))
-        {
-            compact = "+45" + compact;
-        }
-
-        return compact.Length is >= 8 and <= 16 && compact[0] == '+' && compact[1] != '0' &&
-               compact.Skip(1).All(char.IsAsciiDigit)
-            ? compact
-            : null;
-    }
+    /// <summary>E.164 as my.microting.com stores it: <see cref="PhoneOnlyLogin.ToE164"/>.</summary>
+    public static string? ToE164(string? phone) => PhoneOnlyLogin.ToE164(phone);
 
     /// <summary>Confirmed only for the number the tenant holds now: a ✓ for an old number would mislead.</summary>
     private static bool PhoneConfirmed(CentralStatusItem row, string? localPhone)
@@ -259,16 +268,44 @@ public sealed class ContactVerificationService(
 
     private string Normalize(string email) => userManager.NormalizeEmail(email.Trim());
 
-    /// <summary>The one user with this address; null when none or more than one has it.</summary>
-    private async Task<EformUser?> FindByEmailAsync(string? email, CancellationToken ct)
+    private static bool IsEmailKey(string key) => key.Contains('@');
+
+    /// <summary>What makes two asked keys the same user: the e-mail, or the number.</summary>
+    private string KeyIdentity(string key)
+        => IsEmailKey(key) ? "e:" + Normalize(key) : "p:" + (PhoneOnlyLogin.ToE164(key) ?? key);
+
+    /// <summary>A phone-only user has no e-mail to show: its address is a placeholder.</summary>
+    private static string? DisplayEmail(string? email) => PhoneOnlyLogin.IsSynthetic(email) ? "" : email;
+
+    /// <summary>
+    /// The one user with this key; null when none or more than one has it. A key without '@' is a phone,
+    /// matched on the login name (a phone-only user's UserName is its E.164 number).
+    /// </summary>
+    private async Task<EformUser?> FindByKeyAsync(string? key, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(email))
+        if (string.IsNullOrWhiteSpace(key))
         {
             return null;
         }
 
-        var normalized = Normalize(email);
-        var matches = await dbContext.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToListAsync(ct);
+        key = key.Trim();
+        List<EformUser> matches;
+        if (IsEmailKey(key))
+        {
+            var normalized = Normalize(key);
+            matches = await dbContext.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToListAsync(ct);
+        }
+        else
+        {
+            var e164 = PhoneOnlyLogin.ToE164(key);
+            if (e164 == null)
+            {
+                return null;
+            }
+
+            matches = await dbContext.Users.Where(u => u.UserName == e164).Take(2).ToListAsync(ct);
+        }
+
         return matches.Count == 1 ? matches[0] : null;
     }
 

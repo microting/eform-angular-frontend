@@ -22,7 +22,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+using System.Collections.Generic;
 using Microting.eForm.Infrastructure.Constants;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Sentry;
 
@@ -57,6 +59,15 @@ public class AdminService(
     IEFormCoreService coreHelper)
     : IAdminService
 {
+    /// <summary>A phone-only user's address is a placeholder for the login: the users list never shows it.</summary>
+    public static void BlankSyntheticEmails(IEnumerable<UserInfoViewModel> users)
+    {
+        foreach (var user in users.Where(u => PhoneOnlyLogin.IsSynthetic(u.Email)))
+        {
+            user.Email = "";
+        }
+    }
+
     public async Task<OperationDataResult<Paged<UserInfoViewModel>>> Index(UserInfoRequest requestModel)
     {
         try
@@ -168,6 +179,8 @@ public class AdminService(
                     userInfoViewModel.IsDeviceUser = true;
                 }
             }
+
+            BlankSyntheticEmails(userResult);
 
             return new OperationDataResult<Paged<UserInfoViewModel>>(true, new Paged<UserInfoViewModel>
             {

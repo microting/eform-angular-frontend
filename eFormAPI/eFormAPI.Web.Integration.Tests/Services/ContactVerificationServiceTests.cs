@@ -8,6 +8,8 @@ using eFormAPI.Web.Hosting.CentralLogin;
 using eFormAPI.Web.Hosting.Security;
 using eFormAPI.Web.Infrastructure.Models.CentralLogin;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
+using eFormAPI.Web.Infrastructure.Models.Users;
+using eFormAPI.Web.Services;
 using eFormAPI.Web.Services.CentralLogin;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -17,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using NSubstitute;
 using NUnit.Framework;
@@ -143,6 +146,32 @@ public class ContactVerificationServiceTests : DbTestFixture
         _client.ClearReceivedCalls();
         return user;
     }
+
+    /// <summary>A phone-only user (UserName = E.164, synthetic e-mail), built in Local mode, linked unless told not.</summary>
+    private async Task<EformUser> CreatePhoneOnlyUserAsync(string e164, bool linked = true)
+    {
+        var mode = _mode.Mode;
+        _mode.Mode = "Local";
+        var user = new EformUser
+        {
+            UserName = e164, Email = PhoneOnlyLogin.SyntheticEmail(e164), FirstName = "Jane", LastName = "Doe",
+            Locale = "en", TimeZone = "Europe/Copenhagen", Formats = "de-DE", EmailConfirmed = true,
+            PhoneNumber = e164,
+        };
+        var created = await UserManager.CreateAsync(user, "Correct-horse-1");
+        Assert.That(created.Succeeded, Is.True, string.Join(" ", created.Errors.Select(e => e.Description)));
+        _created.Add(user.Id);
+        _mode.Mode = mode;
+        if (linked)
+        {
+            await AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral);
+        }
+
+        _client.ClearReceivedCalls();
+        return user;
+    }
+
+    private static string UniquePhone() => "+45" + (20000000 + Math.Abs(Guid.NewGuid().GetHashCode()) % 70000000);
 
     private async Task AddLinkAsync(int userId, string provider)
     {
@@ -608,11 +637,184 @@ public class ContactVerificationServiceTests : DbTestFixture
             Arg.Any<CancellationToken>());
     }
 
+    // ---------------- phone keys, not linked, pending ----------------
+
+    [Test]
+    public async Task AdminSend_ByPhoneKey_FindsPhoneOnlyUser()
+    {
+        var phone = UniquePhone();
+        var worker = await CreatePhoneOnlyUserAsync(phone);
+
+        var sent = await Service.SendCodeByEmailAsync(
+            new ContactAdminSendModel { Email = phone, Channel = ContactChannels.Sms, Target = phone },
+            CancellationToken.None);
+        var confirmed = await Service.ConfirmByEmailAsync(
+            new ContactAdminConfirmModel { Email = phone[3..], Channel = ContactChannels.Sms, Target = phone, Code = "123456" },
+            CancellationToken.None);
+
+        Assert.That(sent.Success, Is.True, sent.Message);
+        Assert.That(confirmed.Success, Is.True, confirmed.Message);
+        await _client.Received(1).SendContactCodeAsync(worker.Id, ContactChannels.Sms, phone, Arg.Any<CancellationToken>());
+        await _client.Received(1).ConfirmContactAsync(worker.Id, ContactChannels.Sms, phone, "123456",
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AdminStatus_ByPhoneKey_ReturnsRowWithEmptyEmail()
+    {
+        var phone = UniquePhone();
+        var worker = await CreatePhoneOnlyUserAsync(phone);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = worker.Id, Phone = phone, PhoneConfirmed = true }
+        });
+
+        var rows = await Service.GetStatusByEmailsAsync([phone, phone[3..], "+4500000000"], CancellationToken.None);
+
+        Assert.That(rows.Success, Is.True);
+        Assert.That(rows.Model, Has.Count.EqualTo(2), "the same number twice is one row");
+        var row = rows.Model[0];
+        Assert.That(row.UserId, Is.EqualTo(worker.Id));
+        Assert.That(row.Email, Is.Empty, "the synthetic address is never returned");
+        Assert.That(row.Phone, Is.EqualTo(phone));
+        Assert.That(row.Available, Is.True);
+        Assert.That(row.PhoneConfirmed, Is.True);
+        Assert.That(row.NotLinked, Is.False);
+        Assert.That(rows.Model[1].UserId, Is.Null);
+        Assert.That(rows.Model[1].Email, Is.Empty);
+    }
+
+    [Test]
+    public async Task Status_UnlinkedUser_NotLinkedTrue()
+    {
+        var user = await CreateUserAsync(linked: false);
+        var phoneOnly = await CreatePhoneOnlyUserAsync(UniquePhone(), linked: false);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>());
+
+        var rows = await Service.GetStatusByEmailsAsync([user.Email, phoneOnly.UserName], CancellationToken.None);
+
+        Assert.That(rows.Success, Is.True);
+        Assert.That(rows.Model.Select(r => r.NotLinked), Is.All.True);
+        Assert.That(rows.Model.Select(r => r.Available), Is.All.False);
+    }
+
+    [Test]
+    public async Task Status_LinkedUser_NotLinkedFalse_StaffUserTrue()
+    {
+        var linked = await CreateUserAsync();
+        var staff = await CreateUserAsync();
+        _mode.StaffEmailDomains = ["example.org"];
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = linked.Id }
+        });
+
+        var rows = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
+        Assert.That(rows.Model.Single().NotLinked, Is.True, "a staff address never has a central account");
+
+        _mode.StaffEmailDomains = [];
+        rows = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
+        Assert.That(rows.Model.Single().NotLinked, Is.False);
+        Assert.That(rows.Model.Single().Available, Is.True);
+        Assert.That(staff.Id, Is.Not.EqualTo(linked.Id));
+    }
+
+    [Test]
+    public async Task Status_LocalMode_NotLinkedFalse_NoPortalCall()
+    {
+        var user = await CreateUserAsync(linked: false);
+        _mode.Mode = "Local";
+
+        var rows = await Service.GetStatusByEmailsAsync([user.Email], CancellationToken.None);
+
+        Assert.That(rows.Model.Single().NotLinked, Is.False);
+        Assert.That(_client.ReceivedCalls(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Status_PortalDown_NotLinkedFalse()
+    {
+        var linked = await CreateUserAsync();
+        var unlinked = await CreateUserAsync(linked: false);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs((IReadOnlyList<CentralStatusItem>)null);
+
+        var rows = await Service.GetStatusByEmailsAsync([linked.Email, unlinked.Email], CancellationToken.None);
+
+        Assert.That(rows.Success, Is.False);
+        Assert.That(rows.Message, Is.EqualTo(ContactReasons.StatusUnavailable));
+        Assert.That(rows.Model.Select(r => r.NotLinked), Is.All.False);
+    }
+
+    [Test]
+    public async Task Status_PassesSmsPendingEmailPending()
+    {
+        var worker = await CreateUserAsync(phone: "12345678");
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = worker.Id, SmsPending = true, EmailPending = true }
+        });
+
+        var rows = await Service.GetStatusByEmailsAsync([worker.Email], CancellationToken.None);
+        var self = await Service.GetStatusAsync(worker.Id, CancellationToken.None);
+
+        Assert.That(rows.Model.Single().SmsPending, Is.True);
+        Assert.That(rows.Model.Single().EmailPending, Is.True);
+        Assert.That(self.Model.SmsPending, Is.True);
+        Assert.That(self.Model.EmailPending, Is.True);
+    }
+
+    [Test]
+    public async Task SelfStatus_PhoneOnly_EmailEmpty()
+    {
+        var phone = UniquePhone();
+        var worker = await CreatePhoneOnlyUserAsync(phone);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
+        {
+            new() { TenantUserId = worker.Id, Phone = phone, PhoneConfirmed = true }
+        });
+
+        var self = await Service.GetStatusAsync(worker.Id, CancellationToken.None);
+
+        Assert.That(self.Model.Email, Is.Empty);
+        Assert.That(self.Model.Phone, Is.EqualTo(phone));
+        Assert.That(self.Model.PhoneConfirmed, Is.True);
+    }
+
+    [Test]
+    public async Task SendEmailChannel_PhoneOnlyUser_InvalidTarget()
+    {
+        var worker = await CreatePhoneOnlyUserAsync(UniquePhone());
+
+        var sent = await Service.SendCodeAsync(worker.Id, Mail(worker.Email), CancellationToken.None);
+
+        Assert.That(sent.Success, Is.False);
+        Assert.That(sent.Message, Is.EqualTo(ContactReasons.InvalidTarget));
+        await _client.DidNotReceive().SendContactCodeAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public void AdminUsersList_PhoneOnly_EmailBlank()
+    {
+        var phone = UniquePhone();
+        var rows = new List<UserInfoViewModel>
+        {
+            new() { Id = 2, Email = PhoneOnlyLogin.SyntheticEmail(phone) },
+            new() { Id = 3, Email = "jane.doe@example.org" },
+            new() { Id = 4, Email = null },
+        };
+
+        AdminService.BlankSyntheticEmails(rows);
+
+        Assert.That(rows.Select(r => r.Email), Is.EqualTo(new[] { "", "jane.doe@example.org", null }));
+    }
+
     [TestCase("12345678", Phone)]
     [TestCase("12 34-56 78", Phone)]
     [TestCase("004512345678", Phone)]
     [TestCase("+4512345678", Phone)]
     [TestCase("+46701234567", "+46701234567")]
+    [TestCase("01234567", null)]
     [TestCase("1234567", null)]
     [TestCase("+0451234567", null)]
     [TestCase("phone", null)]
