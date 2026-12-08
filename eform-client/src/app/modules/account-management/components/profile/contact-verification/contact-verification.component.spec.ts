@@ -19,6 +19,7 @@ describe('ContactVerificationComponent', () => {
     channel: 'sms' | 'email';
     value?: string | null;
     isConfirmed?: boolean;
+    pending?: boolean;
     send?: () => Observable<any>;
     confirm?: () => Observable<any>;
   }) => {
@@ -35,6 +36,7 @@ describe('ContactVerificationComponent', () => {
     fixture.componentRef.setInput('channel', opts.channel);
     fixture.componentRef.setInput('value', opts.value ?? null);
     fixture.componentRef.setInput('isConfirmed', opts.isConfirmed ?? false);
+    fixture.componentRef.setInput('pending', opts.pending ?? false);
     const confirmed = vi.fn();
     fixture.componentInstance.confirmed.subscribe(confirmed);
     fixture.detectChanges();
@@ -79,7 +81,7 @@ describe('ContactVerificationComponent', () => {
     expect(sendCode).toHaveBeenCalledWith('sms', '+4512345678');
     expect(q('#contact-sms-code')).not.toBeNull();
     expect(text('mat-label')).toBe('Kode fra SMS');
-    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
+    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 24 timer.');
     expect(text('#contact-sms-resend')).toBe('Send igen om 60 s');
     expect((q('#contact-sms-resend') as HTMLButtonElement).disabled).toBe(true);
     vi.advanceTimersByTime(12_000);
@@ -102,7 +104,7 @@ describe('ContactVerificationComponent', () => {
     const {fixture, text, type, click, confirm} = setup({channel: 'sms', value: null});
     type('#contact-sms-target', '12 34 56 78');
     click('#contact-sms-send');
-    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
+    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 24 timer.');
     type('#contact-sms-code', '482913');
     click('#contact-sms-confirm');
     expect(confirm).toHaveBeenCalledWith('sms', '+4512345678', '482913');
@@ -201,6 +203,41 @@ describe('ContactVerificationComponent', () => {
     click('#contact-email-send');
     expect(sendCode).toHaveBeenCalledWith('email', 'jane.doe@example.org');
     expect(text('mat-label')).toBe('Kode fra mail');
+  });
+
+  it('sms_Pending_ShowsCodeFieldAtOnce_AndSendIgen', () => {
+    const {text, q} = setup({channel: 'sms', value: '+4512345678', pending: true});
+    expect(q('#contact-sms-code')).not.toBeNull();
+    expect(text('#contact-sms-confirm')).toBe('Bekræft');
+    expect(text('#contact-sms-sent')).toBe('Koden er sendt til +45 12 34 56 78. Den gælder i 24 timer.');
+    expect(text('#contact-sms-resend')).toBe('Send igen');
+  });
+
+  it('sms_NotPending_KeepsSendKode_AndNoCodeField', () => {
+    const {text, q} = setup({channel: 'sms', value: '+4512345678', pending: false});
+    expect(text('#contact-sms-send')).toBe('Send kode');
+    expect(q('#contact-sms-code')).toBeNull();
+  });
+
+  it('sms_Pending_Confirm_UsesThePendingNumber', () => {
+    const {type, click, confirm} = setup({channel: 'sms', value: '12345678', pending: true});
+    type('#contact-sms-code', '482913');
+    click('#contact-sms-confirm');
+    expect(confirm).toHaveBeenCalledWith('sms', '+4512345678', '482913');
+  });
+
+  it('sms_Pending_Cancel_ShowsTheFieldWithSendIgen', () => {
+    const {text, click, q} = setup({channel: 'sms', value: '+4512345678', pending: true});
+    click('#contact-sms-cancel');
+    expect(q('#contact-sms-code')).toBeNull();
+    expect(text('#contact-sms-send')).toBe('Send igen');
+  });
+
+  it('email_Pending_ShowsCodeFieldAtOnce_AndSendIgen', () => {
+    const {text, q} = setup({channel: 'email', value: 'jane.doe@example.org', pending: true});
+    expect(q('#contact-email-code')).not.toBeNull();
+    expect(text('#contact-email-sent')).toBe('Koden er sendt til jane.doe@example.org. Den gælder i 24 timer.');
+    expect(text('#contact-email-resend')).toBe('Send igen');
   });
 
   it('email_Confirmed_ShowsTheCheck_AndNoSendButton', () => {

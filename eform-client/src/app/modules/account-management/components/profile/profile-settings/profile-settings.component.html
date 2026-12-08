@@ -137,6 +137,7 @@
             channel="sms"
             [value]="contactStatus.phone"
             [isConfirmed]="contactStatus.phoneConfirmed"
+            [pending]="!!contactStatus.smsPending"
             (confirmed)="loadContactStatus()">
           </app-contact-verification>
         </div>
@@ -148,6 +149,7 @@
               channel="email"
               [value]="contactStatus.email"
               [isConfirmed]="contactStatus.emailConfirmed"
+              [pending]="!!contactStatus.emailPending"
               (confirmed)="loadContactStatus()">
             </app-contact-verification>
           </div>

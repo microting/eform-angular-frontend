@@ -87,6 +87,8 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
   /** The tenant's current value (phone or e-mail). */
   @Input() value: string | null = null;
   @Input() isConfirmed = false;
+  /** A code is already open: the portal sent it on save. Shows the code field at once and "Send again". */
+  @Input() pending = false;
   @Output() confirmed = new EventEmitter<void>();
 
   /** The phone field (sms only). */
@@ -104,7 +106,7 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
   /** Translation keys with parameters; a `{{` inside a template literal would end the interpolation. */
   readonly keys = {
     resend: 'Resend in {{seconds}} s',
-    sentTo: 'The code was sent to {{target}}. It is valid for 10 minutes.',
+    sentTo: 'The code was sent to {{target}}. It is valid for 24 hours.',
   };
 
   private countdown?: Subscription;
@@ -133,6 +135,10 @@ export class ContactVerificationComponent implements OnChanges, OnDestroy {
     // The reloaded status mirrors the confirmed number: from here the status speaks for itself.
     if (this.confirmedTarget !== null && this.confirmedTarget === this.normalised(this.value)) {
       this.confirmedTarget = null;
+    }
+    // A pending code means the first send went out already: show the code field without a click.
+    if (this.pending && !this.isConfirmed && this.sentTo === null && !this.editing && this.confirmedTarget === null) {
+      this.sentTo = this.normalised(this.value);
     }
   }
 

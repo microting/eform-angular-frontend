@@ -35,7 +35,7 @@
         @if (resendIn > 0) {
           {{ keys.resend | translate: {seconds: resendIn} }}
         } @else {
-          {{ (isSms ? 'Send code' : 'Send confirmation') | translate }}
+          {{ (pending ? 'Send again' : isSms ? 'Send code' : 'Send confirmation') | translate }}
         }
       </span>
     </button>
@@ -70,7 +70,7 @@
       @if (resendIn > 0) {
         {{ keys.resend | translate: {seconds: resendIn} }}
       } @else {
-        {{ (isSms ? 'Send code' : 'Send confirmation') | translate }}
+        {{ (pending ? 'Send again' : isSms ? 'Send code' : 'Send confirmation') | translate }}
       }
     </button>
     <button type="button" class="btn-quiet" [id]="'contact-' + channel + '-cancel'" (click)="cancel()">

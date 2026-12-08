@@ -13,6 +13,9 @@ export interface ContactStatusModel {
   phoneConfirmed: boolean;
   email: string | null;
   emailConfirmed: boolean;
+  /** An unconfirmed number with a code still open (the portal sent it when the value was saved). */
+  smsPending?: boolean;
+  emailPending?: boolean;
   /** The account's login methods, lower case: `password`, `google`, `microsoft`, `facebook`, `apple`. */
   methods: string[];
   /** The providers switched on at my.microting.com; empty when unknown or the tenant is not in Central mode yet. */
