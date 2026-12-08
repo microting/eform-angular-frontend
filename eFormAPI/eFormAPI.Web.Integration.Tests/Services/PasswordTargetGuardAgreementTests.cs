@@ -99,10 +99,11 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
     private static readonly string SdkConnectionString =
         ShiftedLookupIdsSdkDatabase.ConnectionStringFor("eform-8274-guard-agreement-tests");
 
-    private static bool _sdkDatabaseCreated;
+    // One fixture instance runs every case (NUnit's default), so this lives as long as the database.
+    private bool _sdkDatabaseCreated;
 
     /// <summary>Created on first use, so the cases that substitute the lookup pay nothing.</summary>
-    private static async Task CreateSyntheticWorkerAsync(string syntheticEmail, bool removed)
+    private async Task CreateSyntheticWorkerAsync(string syntheticEmail, bool removed)
     {
         await using var db = ShiftedLookupIdsSdkDatabase.Open(SdkConnectionString);
         if (!_sdkDatabaseCreated)
