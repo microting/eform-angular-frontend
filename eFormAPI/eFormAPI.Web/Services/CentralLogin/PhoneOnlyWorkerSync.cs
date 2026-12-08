@@ -109,8 +109,9 @@ public class PhoneOnlyWorkerSync(IEFormCoreService coreHelper, ILogger<PhoneOnly
             return matches[0];
         }
 
-        logger.LogWarning("Phone-only user {UserId}: {Count} workers match the old login, none was changed",
-            userId, matches.Count);
+        // No worker is normal (a login without one); several is a conflict worth a look.
+        logger.Log(matches.Count == 0 ? LogLevel.Information : LogLevel.Warning,
+            "Phone-only user {UserId}: {Count} workers match the old login, none was changed", userId, matches.Count);
         return null;
     }
 }
