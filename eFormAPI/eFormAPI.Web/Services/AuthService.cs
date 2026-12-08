@@ -72,7 +72,8 @@ public class AuthService(
         if (string.IsNullOrEmpty(model.Username) || string.IsNullOrEmpty(model.Password))
             return new OperationDataResult<EformAuthorizeResult>(false, "Empty username or password");
 
-        var user = await userService.GetByUsernameAsync(model.Username);
+        var user = await userService.GetByUsernameAsync(model.Username)
+                   ?? await FindByPhoneLoginAsync(model.Username);
 
         // A locked account is refused by the sign-in manager before any hash is computed, so
         // it pays the dummy hash here like an unknown one; skipping the check changes no
@@ -423,7 +424,8 @@ public class AuthService(
     public async Task<OperationDataResult<GoogleAuthenticatorModel>> GetGoogleAuthenticator(LoginModel loginModel)
     {
         // try to sign in with user credentials
-        var user = await userManager.FindByNameAsync(loginModel.Username);
+        var user = await userManager.FindByNameAsync(loginModel.Username)
+                   ?? await FindByPhoneLoginAsync(loginModel.Username);
 
         // This endpoint is anonymous and confirms a username/password pair, so a disabled
         // account has to be refused here too, or it stays a working credential oracle.
@@ -475,6 +477,27 @@ public class AuthService(
         // return
         return new OperationDataResult<GoogleAuthenticatorModel>(true, model);
     }
+
+#nullable enable
+    /// <summary>
+    /// The login of a phone-only user (#8274): <c>UserName</c> is its E.164 number, so a number
+    /// typed another way (<c>20 00 00 01</c>, <c>0045...</c>) is looked up by its E.164 form.
+    /// Callers use it only after the normal lookup found nobody, so a user whose UserName is
+    /// the typed text always wins; an e-mail is not a number, so it is never looked up here. It
+    /// avoids <c>UserService.GetByUsernameAsync</c>, whose e-mail fallback renames the user.
+    /// An unknown number returns null and pays the dummy hash like any unknown username.
+    /// </summary>
+    private async Task<EformUser?> FindByPhoneLoginAsync(string? username)
+    {
+        var e164 = PhoneOnlyLogin.ToE164(username);
+        if (e164 == null || e164 == username)
+        {
+            return null;
+        }
+
+        return await userManager.FindByNameAsync(e164);
+    }
+#nullable restore
 
     /// <summary>
     /// The single answer every credential failure gives: account unknown, password wrong,
