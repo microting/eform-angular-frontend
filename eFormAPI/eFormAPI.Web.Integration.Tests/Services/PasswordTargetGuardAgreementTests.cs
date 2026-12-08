@@ -19,6 +19,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microting.eForm.Infrastructure.Data.Entities;
+using Microting.eForm.Infrastructure.Helpers;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
@@ -81,9 +83,58 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
         string[] TargetClaims,
         bool ExpectedPermitted,
         string ExpectedReason,
-        bool TargetIsPhoneOnly = false)
+        bool TargetIsPhoneOnly = false,
+        SyntheticWorker TargetSyntheticWorker = SyntheticWorker.None)
     {
         public override string ToString() => Name;
+    }
+
+    /// <summary>
+    /// None: the worker lookup is a substitute answering <see cref="TargetCase.TargetIsLiveWorker"/>.
+    /// Live / Removed: the REAL WorkerAccountLookup over an SDK database in which a worker of that
+    /// state stores the target's synthetic address on Worker.Email (#8274).
+    /// </summary>
+    public enum SyntheticWorker { None, Live, Removed }
+
+    private static readonly string SdkConnectionString =
+        ShiftedLookupIdsSdkDatabase.ConnectionStringFor("eform-8274-guard-agreement-tests");
+
+    private static bool _sdkDatabaseCreated;
+
+    /// <summary>Created on first use, so the cases that substitute the lookup pay nothing.</summary>
+    private static async Task CreateSyntheticWorkerAsync(string syntheticEmail, bool removed)
+    {
+        await using var db = ShiftedLookupIdsSdkDatabase.Open(SdkConnectionString);
+        if (!_sdkDatabaseCreated)
+        {
+            await db.Database.EnsureDeletedAsync();
+            await db.Database.MigrateAsync();
+            _sdkDatabaseCreated = true;
+        }
+
+        var worker = new Worker
+        {
+            FirstName = "Jane", LastName = "Doe", Email = syntheticEmail,
+            MicrotingUid = Random.Shared.Next(1_000_000, int.MaxValue)
+        };
+        await worker.Create(db);
+        if (removed)
+        {
+            await worker.Delete(db);
+        }
+    }
+
+    [OneTimeTearDown]
+    public async Task DropSdkDatabase()
+    {
+        if (!_sdkDatabaseCreated)
+        {
+            return;
+        }
+
+        await using var db = ShiftedLookupIdsSdkDatabase.Open(SdkConnectionString);
+        await db.Database.EnsureDeletedAsync();
+        _sdkDatabaseCreated = false;
     }
 
     /// <summary>
@@ -182,6 +233,22 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
             TargetIsAdmin: false, TargetIsLiveWorker: false, TargetClaims: [],
             ExpectedPermitted: false, ExpectedReason: "YouMayOnlySetPasswordsForWorkers",
             TargetIsPhoneOnly: true);
+
+        // Rule 5 for a phone-only worker that stores the synthetic address on Worker.Email
+        // (BackendConfiguration #1577). Both copies call the REAL lookup here.
+        yield return new TargetCase("device-user manager targets a phone-only worker storing the synthetic address",
+            HasCallerPrincipal: true, CallerIsAdmin: false, CallerClaims: [DeviceUsersUpdate],
+            CallerIsTheTarget: false, TargetIsPrimaryAdmin: false,
+            TargetIsAdmin: false, TargetIsLiveWorker: true, TargetClaims: [],
+            ExpectedPermitted: true, ExpectedReason: null, TargetIsPhoneOnly: true,
+            TargetSyntheticWorker: SyntheticWorker.Live);
+
+        yield return new TargetCase("device-user manager targets a phone-only login whose synthetic worker is removed",
+            HasCallerPrincipal: true, CallerIsAdmin: false, CallerClaims: [DeviceUsersUpdate],
+            CallerIsTheTarget: false, TargetIsPrimaryAdmin: false,
+            TargetIsAdmin: false, TargetIsLiveWorker: false, TargetClaims: [],
+            ExpectedPermitted: false, ExpectedReason: "YouMayOnlySetPasswordsForWorkers",
+            TargetIsPhoneOnly: true, TargetSyntheticWorker: SyntheticWorker.Removed);
     }
 
     [TestCaseSource(nameof(Cases))]
@@ -227,6 +294,13 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
             {
                 await MakePhoneOnlyAsync(host, frozenPathTarget);
                 await MakePhoneOnlyAsync(host, linkedPathTarget);
+            }
+
+            if (testCase.TargetSyntheticWorker != SyntheticWorker.None)
+            {
+                var removed = testCase.TargetSyntheticWorker == SyntheticWorker.Removed;
+                await CreateSyntheticWorkerAsync(frozenPathTarget.Email, removed);
+                await CreateSyntheticWorkerAsync(linkedPathTarget.Email, removed);
             }
         }
 
@@ -416,8 +490,18 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
         var localizationService = Substitute.For<ILocalizationService>();
         localizationService.GetString(Arg.Any<string>()).Returns(args => args.Arg<string>());
 
-        var workerAccountLookup = Substitute.For<IWorkerAccountLookup>();
-        workerAccountLookup.IsLiveWorkerAsync(target.Email).Returns(testCase.TargetIsLiveWorker);
+        IWorkerAccountLookup workerAccountLookup;
+        if (testCase.TargetSyntheticWorker == SyntheticWorker.None)
+        {
+            workerAccountLookup = Substitute.For<IWorkerAccountLookup>();
+            workerAccountLookup.IsLiveWorkerAsync(target.Email).Returns(testCase.TargetIsLiveWorker);
+        }
+        else
+        {
+            var sdkCore = Substitute.For<IEFormCoreService>();
+            sdkCore.GetCore().Returns(_ => new eFormCore.Core { DbContextHelper = new DbContextHelper(SdkConnectionString) });
+            workerAccountLookup = new WorkerAccountLookup(sdkCore);
+        }
 
         var claimsService = Substitute.For<IClaimsService>();
         // Explicit, not NSubstitute's auto-value: an unconfigured Returns<List<T>> comes
