@@ -455,6 +455,7 @@ public class Startup(IConfiguration configuration)
         services.AddScoped<IDelegatedSignInService, DelegatedSignInService>();
         services.AddScoped<ICentralSignInService, CentralSignInService>();
         services.AddScoped<ICentralMirrorService, CentralMirrorService>();
+        services.AddScoped<IPhoneOnlyWorkerSync, PhoneOnlyWorkerSync>();
         services.AddScoped<IContactVerificationService, ContactVerificationService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<ISettingsService, SettingsService>();
