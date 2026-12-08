@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -33,6 +34,7 @@ public sealed class CentralMirrorService(
     UserManager<EformUser> userManager,
     BaseDbContext dbContext,
     ICentralIdentityClient centralClient,
+    IPhoneOnlyWorkerSync workerSync,
     ILogger<CentralMirrorService> logger) : ICentralMirrorService
 {
     /// <summary>The one refusal, whatever the cause.</summary>
@@ -68,6 +70,7 @@ public sealed class CentralMirrorService(
         }
 
         // A phone-only login (UserName = E.164, synthetic e-mail) follows the portal's phone / e-mail.
+        var phoneOnlyUserName = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.UserName : null;
         var (userNameToApply, emailToApply) = LoginShape(user, payload);
 
         // A user name another tenant user already holds is not applied (the old one is kept); the rest is.
@@ -103,6 +106,11 @@ public sealed class CentralMirrorService(
         }
 
         logger.LogInformation("Central mirror applied to user {UserId}", user.Id);
+        if (phoneOnlyUserName != null && userNameToApply != null && userNameToApply != phoneOnlyUserName)
+        {
+            await FollowWorkerAsync(user, phoneOnlyUserName);
+        }
+
         return userNameKept ? new OperationResult(true, UserNameKeptMessage) : new OperationResult(true);
     }
 
@@ -153,6 +161,30 @@ public sealed class CentralMirrorService(
         // A cleared (or unusable) portal phone keeps the login on the old number: the user has no other login.
         var e164 = PhoneOnlyLogin.ToE164(payload.PhoneNumber);
         return e164 == null ? (null, null) : (e164, PhoneOnlyLogin.SyntheticEmail(e164));
+    }
+
+    /// <summary>
+    /// The SDK worker of a phone-only login follows the login's new number or e-mail, so BackendConfiguration
+    /// still finds that login from the worker. The login is already stored: a failure here is logged, not returned.
+    /// </summary>
+    private async Task FollowWorkerAsync(EformUser user, string oldE164)
+    {
+        try
+        {
+            if (PhoneOnlyLogin.IsSynthetic(user.Email))
+            {
+                await workerSync.PhoneChangedAsync(user.Id, oldE164, user.UserName!);
+            }
+            else
+            {
+                await workerSync.EmailAddedAsync(user.Id, oldE164, user.Email!);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning("Central mirror for user {UserId}: the worker was not updated ({ErrorType})",
+                user.Id, e.GetType().Name);
+        }
     }
 
     /// <summary>Provided fields only; null leaves the tenant's value as it is. <paramref name="userName"/> replaces the payload's (null: keep).</summary>
