@@ -702,21 +702,68 @@ public class ContactVerificationServiceTests : DbTestFixture
     public async Task Status_LinkedUser_NotLinkedFalse_StaffUserTrue()
     {
         var linked = await CreateUserAsync();
-        var staff = await CreateUserAsync();
         _mode.StaffEmailDomains = ["example.org"];
         _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>
         {
             new() { TenantUserId = linked.Id }
         });
 
-        var rows = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
-        Assert.That(rows.Model.Single().NotLinked, Is.True, "a staff address never has a central account");
-
+        var asStaff = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
+        var selfAsStaff = await Service.GetStatusAsync(linked.Id, CancellationToken.None);
         _mode.StaffEmailDomains = [];
-        rows = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
-        Assert.That(rows.Model.Single().NotLinked, Is.False);
-        Assert.That(rows.Model.Single().Available, Is.True);
-        Assert.That(staff.Id, Is.Not.EqualTo(linked.Id));
+        var asCustomer = await Service.GetStatusByEmailsAsync([linked.Email], CancellationToken.None);
+
+        Assert.That(asStaff.Model.Single().NotLinked, Is.True, "a staff address never has a central account");
+        Assert.That(asStaff.Model.Single().Available, Is.False);
+        Assert.That(selfAsStaff.Model.Available, Is.False, "self status agrees with the admin status");
+        Assert.That(asCustomer.Model.Single().NotLinked, Is.False);
+        Assert.That(asCustomer.Model.Single().Available, Is.True);
+    }
+
+    [Test]
+    public async Task AdminStatus_EchoesAskedKey_ForFoundAndUnfoundRows()
+    {
+        var phone = UniquePhone();
+        await CreatePhoneOnlyUserAsync(phone);
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>());
+
+        var rows = await Service.GetStatusByEmailsAsync([" " + phone[3..] + " ", "+4500000001"], CancellationToken.None);
+
+        Assert.That(rows.Model.Select(r => r.Key), Is.EqualTo(new[] { phone[3..], "+4500000001" }));
+        Assert.That(rows.Model[0].UserId, Is.Not.Null);
+        Assert.That(rows.Model[1].UserId, Is.Null);
+    }
+
+    [Test]
+    public async Task AdminStatus_PhoneKey_UserWithoutEmail_DoesNotBreakTheCall()
+    {
+        var phone = UniquePhone();
+        var mode = _mode.Mode;
+        _mode.Mode = "Local";
+        // Written straight to the table: Identity itself refuses a user without an address.
+        var user = new EformUser
+        {
+            UserName = phone, NormalizedUserName = phone, Email = null, NormalizedEmail = null, FirstName = "Jane",
+            LastName = "Doe", Locale = "en", TimeZone = "Europe/Copenhagen", Formats = "de-DE", PhoneNumber = phone,
+            SecurityStamp = Guid.NewGuid().ToString("N"), ConcurrencyStamp = Guid.NewGuid().ToString("N"),
+        };
+        await using (var scope = _provider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BaseDbContext>();
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        _created.Add(user.Id);
+        _mode.Mode = mode;
+        _client.StatusAsync(default, default).ReturnsForAnyArgs(new List<CentralStatusItem>());
+
+        var rows = await Service.GetStatusByEmailsAsync([phone], CancellationToken.None);
+
+        Assert.That(rows.Success, Is.True, rows.Message);
+        Assert.That(rows.Model.Single().UserId, Is.EqualTo(user.Id));
+        Assert.That(rows.Model.Single().Email, Is.Empty);
+        Assert.That(rows.Model.Single().NotLinked, Is.True);
     }
 
     [Test]

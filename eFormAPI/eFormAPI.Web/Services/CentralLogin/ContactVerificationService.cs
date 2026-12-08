@@ -90,40 +90,36 @@ public sealed class ContactVerificationService(
     public async Task<OperationDataResult<List<ContactUserStatusModel>>> GetStatusByEmailsAsync(string[] keys,
         CancellationToken ct)
     {
-        // A key without '@' is a phone (a phone-only user's login name), a key with one is an e-mail.
         var asked = (keys ?? [])
             .Where(k => !string.IsNullOrWhiteSpace(k))
-            .Select(k => k.Trim())
-            .DistinctBy(KeyIdentity)
+            .Select(k => (Key: k.Trim(), Resolved: ResolveKey(k)))
+            .DistinctBy(k => (k.Resolved.IsEmail, k.Resolved.Value ?? k.Key))
             .ToList();
-        var emails = asked.Where(IsEmailKey).Select(Normalize).ToList();
-        var phones = asked.Where(k => !IsEmailKey(k)).Select(PhoneOnlyLogin.ToE164).OfType<string>().ToList();
+        var emails = asked.Where(k => k.Resolved.IsEmail).Select(k => k.Resolved.Value!).ToList();
+        var phones = asked.Where(k => !k.Resolved.IsEmail && k.Resolved.Value != null)
+            .Select(k => k.Resolved.Value!).ToList();
         var found = await dbContext.Users.AsNoTracking()
             .Where(u => emails.Contains(u.NormalizedEmail) || phones.Contains(u.UserName))
             .ToListAsync(ct);
-        // An address (or number) two users share names nobody.
-        var byEmail = found.GroupBy(u => u.NormalizedEmail).Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.Single());
-        var byUserName = found.GroupBy(u => u.UserName).Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.Single());
+        // An address (or number) two users share names nobody. A user matched by one key may lack the other.
+        var byEmail = found.Where(u => u.NormalizedEmail != null).GroupBy(u => u.NormalizedEmail)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
+        var byUserName = found.Where(u => u.UserName != null).GroupBy(u => u.UserName)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
 
-        var matched = asked.Select(key => (Key: key, User: FindUser(key))).ToList();
-        EformUser? FindUser(string key)
+        var entries = asked.Select(k =>
         {
-            if (IsEmailKey(key))
+            var user = k.Resolved.Value == null ? null
+                : (k.Resolved.IsEmail ? byEmail : byUserName).GetValueOrDefault(k.Resolved.Value);
+            var row = new ContactUserStatusModel
             {
-                return byEmail.GetValueOrDefault(Normalize(key));
-            }
-
-            var e164 = PhoneOnlyLogin.ToE164(key);
-            return e164 != null ? byUserName.GetValueOrDefault(e164) : null;
-        }
-
-        var rows = matched.Select(m => new ContactUserStatusModel
-        {
-            Email = m.User != null ? DisplayEmail(m.User.Email) : IsEmailKey(m.Key) ? m.Key : "",
-            UserId = m.User?.Id,
+                Key = k.Key,
+                Email = RowEmail(user, k.Key, k.Resolved.IsEmail),
+                UserId = user?.Id,
+            };
+            return (Row: row, User: user);
         }).ToList();
+        var rows = entries.Select(e => e.Row).ToList();
         if (!CentralActive)
         {
             return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
@@ -131,7 +127,7 @@ public sealed class ContactVerificationService(
 
         // Users with a usable central account: not user Id 1, a delegated principal, staff or a placeholder
         // (see EligibleAccountIdAsync), and linked.
-        var candidates = matched.Where(m => m.User != null).Select(m => m.User!)
+        var candidates = entries.Where(e => e.User != null).Select(e => e.User!)
             .Where(u => CentralUserSyncInterceptor.HasCentralIdentity(u, identityMode.CurrentValue))
             .Select(u => u.Id).ToArray();
         var linkedIds = await dbContext.UserLogins
@@ -143,6 +139,8 @@ public sealed class ContactVerificationService(
             .OrderBy(id => id)
             .ToArrayAsync(ct);
 
+        // With no linked user there is no portal call: linkage is local data, so notLinked can be true
+        // without the portal having answered.
         var byUser = new Dictionary<int, CentralStatusItem>();
         if (linkedIds.Length > 0)
         {
@@ -157,27 +155,21 @@ public sealed class ContactVerificationService(
             byUser = status.GroupBy(s => s.TenantUserId).ToDictionary(g => g.Key, g => g.First());
         }
 
-        for (var i = 0; i < rows.Count; i++)
+        foreach (var (row, user) in entries.Where(e => e.User != null))
         {
-            if (rows[i].UserId is not { } id)
-            {
-                continue;
-            }
-
-            if (!byUser.TryGetValue(id, out var central))
+            if (!byUser.TryGetValue(user!.Id, out var central))
             {
                 // A linked user the portal returned no row for is unknown, not unlinked.
-                rows[i].NotLinked = !linkedIds.Contains(id);
+                row.NotLinked = !linkedIds.Contains(user.Id);
                 continue;
             }
 
-            var user = matched[i].User!;
-            rows[i].Available = true;
-            rows[i].Phone = user.PhoneNumber;
-            rows[i].PhoneConfirmed = PhoneConfirmed(central, user.PhoneNumber);
-            rows[i].EmailConfirmed = EmailConfirmed(central, user.Email);
-            rows[i].SmsPending = central.SmsPending;
-            rows[i].EmailPending = central.EmailPending;
+            row.Available = true;
+            row.Phone = user.PhoneNumber;
+            row.PhoneConfirmed = PhoneConfirmed(central, user.PhoneNumber);
+            row.EmailConfirmed = EmailConfirmed(central, user.Email);
+            row.SmsPending = central.SmsPending;
+            row.EmailPending = central.EmailPending;
         }
 
         return new OperationDataResult<List<ContactUserStatusModel>>(true, rows);
@@ -268,11 +260,19 @@ public sealed class ContactVerificationService(
 
     private string Normalize(string email) => userManager.NormalizeEmail(email.Trim());
 
-    private static bool IsEmailKey(string key) => key.Contains('@');
+    /// <summary>
+    /// A key with '@' is an e-mail (value: its normalised form); one without is a phone (value: E.164, a phone-only
+    /// user's login name, or null when it is not a number).
+    /// </summary>
+    private (bool IsEmail, string? Value) ResolveKey(string key)
+    {
+        key = key.Trim();
+        return key.Contains('@') ? (true, Normalize(key)) : (false, PhoneOnlyLogin.ToE164(key));
+    }
 
-    /// <summary>What makes two asked keys the same user: the e-mail, or the number.</summary>
-    private string KeyIdentity(string key)
-        => IsEmailKey(key) ? "e:" + Normalize(key) : "p:" + (PhoneOnlyLogin.ToE164(key) ?? key);
+    /// <summary>The row's e-mail: the user's own (blank for a phone-only user), else the asked e-mail, else empty.</summary>
+    private static string RowEmail(EformUser? user, string key, bool isEmailKey)
+        => user != null ? DisplayEmail(user.Email) ?? "" : isEmailKey ? key : "";
 
     /// <summary>A phone-only user has no e-mail to show: its address is a placeholder.</summary>
     private static string? DisplayEmail(string? email) => PhoneOnlyLogin.IsSynthetic(email) ? "" : email;
@@ -288,24 +288,16 @@ public sealed class ContactVerificationService(
             return null;
         }
 
-        key = key.Trim();
-        List<EformUser> matches;
-        if (IsEmailKey(key))
+        var (isEmail, value) = ResolveKey(key);
+        if (value == null)
         {
-            var normalized = Normalize(key);
-            matches = await dbContext.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToListAsync(ct);
-        }
-        else
-        {
-            var e164 = PhoneOnlyLogin.ToE164(key);
-            if (e164 == null)
-            {
-                return null;
-            }
-
-            matches = await dbContext.Users.Where(u => u.UserName == e164).Take(2).ToListAsync(ct);
+            return null;
         }
 
+        var matches = await (isEmail
+                ? dbContext.Users.Where(u => u.NormalizedEmail == value)
+                : dbContext.Users.Where(u => u.UserName == value))
+            .Take(2).ToListAsync(ct);
         return matches.Count == 1 ? matches[0] : null;
     }
 
@@ -316,7 +308,8 @@ public sealed class ContactVerificationService(
     /// </summary>
     private async Task<string?> EligibleAccountIdAsync(EformUser? user, CancellationToken ct)
     {
-        if (user == null || user.Id <= 1 || !CentralActive || await userManager.IsDelegatedPrincipalAsync(user))
+        if (user == null || !CentralActive || !CentralUserSyncInterceptor.HasCentralIdentity(user, identityMode.CurrentValue)
+            || await userManager.IsDelegatedPrincipalAsync(user))
         {
             return null;
         }

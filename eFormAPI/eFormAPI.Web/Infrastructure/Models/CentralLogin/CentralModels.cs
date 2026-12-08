@@ -255,6 +255,8 @@ public sealed class CentralProvidersReply
 /// <summary>One row of GET api/identity/contact/status, per asked key (an e-mail, or a phone for phone-only users; Email is empty for them).</summary>
 public sealed class ContactUserStatusModel
 {
+    /// <summary>The key as it was asked (e-mail or phone), so a consumer can match rows to its keys.</summary>
+    public string Key { get; set; } = "";
     public string Email { get; set; } = "";
     /// <summary>The login user's id; null when no single user has the e-mail.</summary>
     public int? UserId { get; set; }
