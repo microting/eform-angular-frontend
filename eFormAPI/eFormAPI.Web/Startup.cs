@@ -519,8 +519,9 @@ public class Startup(IConfiguration configuration)
     // It is assumed that users have unique First and Last names.
     // If there are multiple workers with the same name, only the first one found will be updated.
     /// <summary>
-    /// The users <see cref="FixUserToWorkerLinks"/> copies an e-mail from. A phone-only user (#8274)
-    /// has only the synthetic address, which must never reach an SDK worker (Worker.Email stays null).
+    /// The users <see cref="FixUserToWorkerLinks"/> copies an e-mail from. A phone-only user (#8274) is
+    /// skipped: its worker is linked by phone and stores the synthetic address written by BackendConfiguration
+    /// and PhoneOnlyWorkerSync, so a name match must not guess it onto another worker.
     /// </summary>
     public static IEnumerable<EformUser> UsersToLinkToWorkers(IEnumerable<EformUser> users)
         => users.Where(u => !PhoneOnlyLogin.IsSynthetic(u.Email));
