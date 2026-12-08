@@ -105,7 +105,7 @@ test.describe('Profile settings - contact verification', () => {
     await page.locator('#contact-sms-send').click();
 
     await expect(page.locator('#contact-sms-sent')).toHaveText(
-      'Koden er sendt til +45 12 34 56 78. Den gælder i 10 minutter.');
+      'Koden er sendt til +45 12 34 56 78. Den gælder i 24 timer.');
     await expect(page.locator('#contact-sms-resend')).toHaveText(/Send igen om \d+ s/);
     await expect(page.locator('#contact-sms-resend')).toBeDisabled();
 
@@ -126,6 +126,19 @@ test.describe('Profile settings - contact verification', () => {
       { path: '/api/account/contact/confirm', body: { channel: 'sms', target: '+4512345678', code: '111111' } },
       { path: '/api/account/contact/confirm', body: { channel: 'sms', target: '+4512345678', code: '482913' } },
     ]);
+  });
+
+  test('pending codes: code field at once and Send igen, for both channels', async () => {
+    statusReply = ok(status({ smsPending: true, emailPending: true }));
+    await openSettings();
+
+    for (const channel of ['sms', 'email']) {
+      await expect(page.locator(`#contact-${channel}-code`)).toBeVisible();
+      await expect(page.locator(`#contact-${channel}-confirm`)).toContainText('Bekræft');
+      await expect(page.locator(`#contact-${channel}-sent`)).toContainText('Den gælder i 24 timer.');
+      await expect(page.locator(`#contact-${channel}-resend`)).toHaveText('Send igen');
+    }
+    expect(posted).toEqual([]);
   });
 
   test('e-mail: Send bekræftelse, and an unconfirmed e-mail does not block Save', async () => {

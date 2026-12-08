@@ -266,7 +266,11 @@ public class AccountService(
     /// </summary>
     public async Task<OperationResult> AdminChangePassword(ChangePasswordAdminModel model)
     {
-        var user = await userService.GetByUsernameAsync(model.Email);
+        // A synthetic address (#8274) is looked up without GetByUsernameAsync, whose e-mail fallback
+        // would rename the phone-only user's login to it before any rule below has run.
+        var user = PhoneOnlyLogin.IsSynthetic(model.Email)
+            ? await userManager.FindByEmailAsync(model.Email)
+            : await userService.GetByUsernameAsync(model.Email);
         if (user == null)
         {
             return new OperationResult(false, localizationService.GetString("UserNotFound"));
@@ -606,9 +610,9 @@ public class AccountService(
 
     public async Task<OperationResult> ForgotPassword(ForgotPasswordModel model)
     {
-        var core = await coreHelper.GetCore();
-        var user = await userManager.FindByEmailAsync(model.Email);
-        if (user == null)
+        // A phone-only user's synthetic address (#8274) is not a mailbox: never look it up, never mail it.
+        var user = PhoneOnlyLogin.IsSynthetic(model.Email) ? null : await userManager.FindByEmailAsync(model.Email);
+        if (user == null || PhoneOnlyLogin.IsSynthetic(user.Email))
         {
             return new OperationResult(false, $"User with {model.Email} not found");
         }
@@ -621,7 +625,7 @@ public class AccountService(
             CultureInfo.CurrentUICulture = culture;
         }
 
-
+        var core = await coreHelper.GetCore();
         var code = HttpUtility.UrlEncode(await userManager.GeneratePasswordResetTokenAsync(user));
         var link = await core.GetSdkSetting(Settings.httpServerAddress);
         link = $"{link}/auth/restore-password-confirmation?userId={user.Id}&code={code}";

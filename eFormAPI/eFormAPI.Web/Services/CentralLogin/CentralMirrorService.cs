@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 
 namespace eFormAPI.Web.Services.CentralLogin;
@@ -66,23 +67,28 @@ public sealed class CentralMirrorService(
             return Refused(payload.TenantUserId);
         }
 
+        // A phone-only login (UserName = E.164, synthetic e-mail) follows the portal's phone / e-mail.
+        var (userNameToApply, emailToApply) = LoginShape(user, payload);
+
         // A user name another tenant user already holds is not applied (the old one is kept); the rest is.
         // Refusing it all would only be undone by the next sync, which pushes the tenant's values back.
-        var userNameToApply = payload.UserName;
+        var requestedUserName = userNameToApply;
         if (userNameToApply != null)
         {
             var holder = await userManager.FindByNameAsync(userNameToApply);
             if (holder != null && holder.Id != user.Id)
             {
                 userNameToApply = null;
+                // The e-mail that goes with a login that is not applied stays too.
+                emailToApply = PhoneOnlyLogin.IsSynthetic(user.Email) ? null : emailToApply;
                 logger.LogWarning(
                     "Central mirror for user {UserId}: user name kept, another user {HolderId} already holds the new one",
                     user.Id, holder.Id);
             }
         }
 
-        var userNameKept = payload.UserName != null && userNameToApply == null;
-        Apply(user, payload, userNameToApply);
+        var userNameKept = requestedUserName != null && userNameToApply == null;
+        Apply(user, payload, userNameToApply, emailToApply);
         IdentityResult result;
         using (CentralMirrorScope.Enter())
         {
@@ -126,8 +132,31 @@ public sealed class CentralMirrorService(
             : new OperationDataResult<List<CentralStatusItem>>(true, status.ToList());
     }
 
+    /// <summary>
+    /// The login user name and e-mail to apply (null: keep). Normal users take the payload's as given.
+    /// A phone-only user keeps the phone-only shape while the portal changes its phone (UserName and
+    /// synthetic e-mail follow the new number), and moves to the e-mail shape (Email = UserName =
+    /// address, phone kept) when the portal now holds a real address. A blank portal e-mail is no change.
+    /// </summary>
+    private static (string? UserName, string? Email) LoginShape(EformUser user, CentralMirrorPayload payload)
+    {
+        if (!PhoneOnlyLogin.IsSynthetic(user.Email))
+        {
+            return (payload.UserName, payload.Email);
+        }
+
+        if (!string.IsNullOrWhiteSpace(payload.Email) && !PhoneOnlyLogin.IsSynthetic(payload.Email))
+        {
+            return (payload.Email, payload.Email);
+        }
+
+        // A cleared (or unusable) portal phone keeps the login on the old number: the user has no other login.
+        var e164 = PhoneOnlyLogin.ToE164(payload.PhoneNumber);
+        return e164 == null ? (null, null) : (e164, PhoneOnlyLogin.SyntheticEmail(e164));
+    }
+
     /// <summary>Provided fields only; null leaves the tenant's value as it is. <paramref name="userName"/> replaces the payload's (null: keep).</summary>
-    private static void Apply(EformUser user, CentralMirrorPayload payload, string? userName)
+    private static void Apply(EformUser user, CentralMirrorPayload payload, string? userName, string? email)
     {
         if (payload.PasswordHash != null)
         {
@@ -137,9 +166,9 @@ public sealed class CentralMirrorService(
         {
             user.SecurityStamp = payload.SecurityStamp;
         }
-        if (payload.Email != null)
+        if (email != null)
         {
-            user.Email = payload.Email;
+            user.Email = email;
         }
         if (userName != null)
         {

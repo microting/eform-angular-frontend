@@ -517,6 +517,13 @@ public class Startup(IConfiguration configuration)
     // It is not a perfect solution, but it is the best we can do without having a direct link between the two.
     // It is assumed that users have unique First and Last names.
     // If there are multiple workers with the same name, only the first one found will be updated.
+    /// <summary>
+    /// The users <see cref="FixUserToWorkerLinks"/> copies an e-mail from. A phone-only user (#8274)
+    /// has only the synthetic address, which must never reach an SDK worker (Worker.Email stays null).
+    /// </summary>
+    public static IEnumerable<EformUser> UsersToLinkToWorkers(IEnumerable<EformUser> users)
+        => users.Where(u => !PhoneOnlyLogin.IsSynthetic(u.Email));
+
     // If a worker already has an email, it will be overwritten.
     // After a while this method should be removed again.
     private void FixUserToWorkerLinks()
@@ -529,7 +536,7 @@ public class Startup(IConfiguration configuration)
         using var sdkDbContext =
             sdkDbContextFactory.CreateDbContext([Configuration.MyConnectionString().Replace("Angular", "SDK")]);
 
-        var users = dbContext.Users.AsNoTracking().ToList();
+        var users = UsersToLinkToWorkers(dbContext.Users.AsNoTracking().ToList());
         foreach (var user in users)
         {
             var fullName = (user.FirstName + user.LastName).Trim().ToLower().Replace(" ", "");
