@@ -775,7 +775,7 @@ public class CentralUserSyncTests : DbTestFixture
     {
         public List<int> Pushed { get; } = new();
 
-        protected override Task<bool> PushToBackendAsync(Core core, Worker worker)
+        protected override Task<bool> PushToBackendAsync(Worker worker)
         {
             Pushed.Add(worker.MicrotingUid);
             return Task.FromResult(true);

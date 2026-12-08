@@ -1,7 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
-using eFormCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microting.eForm.Infrastructure;
@@ -51,7 +50,7 @@ public class PhoneOnlyWorkerSync(IEFormCoreService coreHelper, ILogger<PhoneOnly
         // Stored here first: that is what BackendConfiguration reads to find the login.
         worker.Email = email;
         await worker.Update(sdkDbContext);
-        if (!await PushToBackendAsync(core, worker))
+        if (!await PushToBackendAsync(worker))
         {
             logger.LogWarning("Phone-only user {UserId}: worker {WorkerId} got the e-mail, the Microting backend did not",
                 userId, worker.Id);
@@ -62,8 +61,9 @@ public class PhoneOnlyWorkerSync(IEFormCoreService coreHelper, ILogger<PhoneOnly
     }
 
     /// <summary>The SDK's worker update (as WorkersService), which also tells the Microting backend and so the devices.</summary>
-    protected virtual Task<bool> PushToBackendAsync(Core core, Worker worker)
-        => core.Advanced_WorkerUpdate(worker.MicrotingUid, worker.FirstName, worker.LastName, worker.Email);
+    protected virtual async Task<bool> PushToBackendAsync(Worker worker)
+        => await (await coreHelper.GetCore())
+            .Advanced_WorkerUpdate(worker.MicrotingUid, worker.FirstName, worker.LastName, worker.Email);
 
     private async Task<Worker?> SingleWorkerAsync(MicrotingDbContext sdkDbContext, int userId, string oldE164)
     {
