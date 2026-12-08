@@ -654,6 +654,48 @@ public class CentralUserSyncTests : DbTestFixture
     }
 
     [Test]
+    public async Task MirrorPhone_PhoneOnlyUser_PhoneCleared_KeepsLogin()
+    {
+        // Ruling: a phone-only user has no other login, so a cleared portal phone keeps the old number.
+        var phone = UniquePhone();
+        var (user, accountId) = await CreateLinkedPhoneOnlyAsync(phone);
+        var payload = Mirror(user.Id, accountId);
+        payload.PhoneNumber = "";
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        var stored = await LoginAsync(user.Id);
+        Assert.That(stored.UserName, Is.EqualTo(phone));
+        Assert.That(stored.Email, Is.EqualTo(PhoneOnlyLogin.SyntheticEmail(phone)));
+        Assert.That(stored.Phone, Is.Empty, "the phone itself is cleared");
+        Assert.That(await UserManager.FindByNameAsync(phone), Is.Not.Null, "the old number still logs in");
+    }
+
+    [Test]
+    public async Task MirrorPhone_PhoneOnlyUser_NumberHeldByOther_KeepsLogin()
+    {
+        var phone = UniquePhone();
+        var (user, accountId) = await CreateLinkedPhoneOnlyAsync(phone);
+        var heldPhone = UniquePhone();
+        _mode.Mode = "Local";
+        await CreatePhoneOnlyUserAsync(heldPhone);
+        _mode.Mode = "Central";
+        var payload = Mirror(user.Id, accountId);
+        payload.PhoneNumber = heldPhone;
+
+        var result = await MirrorService.ApplyMirrorAsync(payload);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        Assert.That(result.Message, Is.EqualTo(CentralMirrorService.UserNameKeptMessage));
+        var stored = await LoginAsync(user.Id);
+        Assert.That(stored.UserName, Is.EqualTo(phone), "the login stays on the old number");
+        Assert.That(stored.Email, Is.EqualTo(PhoneOnlyLogin.SyntheticEmail(phone)),
+            "the synthetic address goes with the login, so it stays too");
+        Assert.That(stored.Phone, Is.EqualTo(heldPhone), "the phone is applied");
+    }
+
+    [Test]
     public async Task MirrorPhone_NormalUser_KeepsUserName()
     {
         var (user, accountId) = await CreateLinkedUserAsync();

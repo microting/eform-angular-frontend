@@ -72,7 +72,11 @@ public class AuthService(
         if (string.IsNullOrEmpty(model.Username) || string.IsNullOrEmpty(model.Password))
             return new OperationDataResult<EformAuthorizeResult>(false, "Empty username or password");
 
-        var user = await userService.GetByUsernameAsync(model.Username)
+        // A typed synthetic address (#8274) skips GetByUsernameAsync: its e-mail fallback would rename
+        // the phone-only user's login to that address before any password check. Nobody signs in with it.
+        var user = (PhoneOnlyLogin.IsSynthetic(model.Username)
+                       ? null
+                       : await userService.GetByUsernameAsync(model.Username))
                    ?? await FindByPhoneLoginAsync(model.Username);
 
         // A locked account is refused by the sign-in manager before any hash is computed, so
@@ -105,7 +109,9 @@ public class AuthService(
         // Confirmed email check
         if (!user.EmailConfirmed)
         {
-            return new OperationDataResult<EformAuthorizeResult>(false, $"Email {user.Email} not confirmed");
+            // A phone-only user's synthetic address is never shown; its login (the number) is.
+            var shownLogin = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.UserName : user.Email;
+            return new OperationDataResult<EformAuthorizeResult>(false, $"Email {shownLogin} not confirmed");
         }
 
         // TwoFactor check

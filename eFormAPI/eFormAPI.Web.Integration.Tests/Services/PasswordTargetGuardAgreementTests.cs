@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using NSubstitute;
 using NUnit.Framework;
@@ -79,7 +80,8 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
         bool TargetIsLiveWorker,
         string[] TargetClaims,
         bool ExpectedPermitted,
-        string ExpectedReason)
+        string ExpectedReason,
+        bool TargetIsPhoneOnly = false)
     {
         public override string ToString() => Name;
     }
@@ -164,6 +166,22 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
             CallerIsTheTarget: false, TargetIsPrimaryAdmin: false,
             TargetIsAdmin: false, TargetIsLiveWorker: true, TargetClaims: [UsersUpdate],
             ExpectedPermitted: false, ExpectedReason: "YouCantSetPasswordForMorePrivilegedAccount");
+
+        // Rule 5 for a phone-only login (#8274): UserName = E.164, synthetic e-mail, and a
+        // worker with no e-mail. Both copies hand the synthetic address to the worker
+        // lookup, which matches that worker by phone (WorkerAccountLookup.IsPhoneOnlyWorker).
+        yield return new TargetCase("device-user manager targets a phone-only live worker",
+            HasCallerPrincipal: true, CallerIsAdmin: false, CallerClaims: [DeviceUsersUpdate],
+            CallerIsTheTarget: false, TargetIsPrimaryAdmin: false,
+            TargetIsAdmin: false, TargetIsLiveWorker: true, TargetClaims: [],
+            ExpectedPermitted: true, ExpectedReason: null, TargetIsPhoneOnly: true);
+
+        yield return new TargetCase("device-user manager targets a phone-only non-worker",
+            HasCallerPrincipal: true, CallerIsAdmin: false, CallerClaims: [DeviceUsersUpdate],
+            CallerIsTheTarget: false, TargetIsPrimaryAdmin: false,
+            TargetIsAdmin: false, TargetIsLiveWorker: false, TargetClaims: [],
+            ExpectedPermitted: false, ExpectedReason: "YouMayOnlySetPasswordsForWorkers",
+            TargetIsPhoneOnly: true);
     }
 
     [TestCaseSource(nameof(Cases))]
@@ -205,6 +223,11 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
         {
             frozenPathTarget = await host.CreateUserAsync(OldPassword);
             linkedPathTarget = await host.CreateUserAsync(OldPassword);
+            if (testCase.TargetIsPhoneOnly)
+            {
+                await MakePhoneOnlyAsync(host, frozenPathTarget);
+                await MakePhoneOnlyAsync(host, linkedPathTarget);
+            }
         }
 
         // Set only when THIS fixture granted admin to a primary-admin row it did not
@@ -290,6 +313,16 @@ public class PasswordTargetGuardAgreementTests : DbTestFixture
 
             await DbContext.SaveChangesAsync();
         }
+    }
+
+    /// <summary>The phone-only login shape (#8274): UserName = E.164, Email = its synthetic address.</summary>
+    private static async Task MakePhoneOnlyAsync(IdentityTestHost host, EformUser user)
+    {
+        var e164 = $"+45{Random.Shared.Next(20000000, 99999999)}";
+        user.UserName = e164;
+        user.Email = PhoneOnlyLogin.SyntheticEmail(e164);
+        var updated = await host.UserManager.UpdateAsync(user);
+        Assert.That(updated.Succeeded, Is.True, string.Join(" ", updated.Errors.Select(e => e.Description)));
     }
 
     /// <summary>

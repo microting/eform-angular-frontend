@@ -272,6 +272,60 @@ namespace eFormAPI.Web.Integration.Tests.Services
         }
 
         [Test]
+        public async Task Login_TypedSyntheticAddress_DoesNotRenamePhoneOnlyUser()
+        {
+            // UserService.GetByUsernameAsync's e-mail fallback renames the user it finds to the typed
+            // text and saves, before any password check. The synthetic address must never reach it.
+            var user = PhoneOnlyUser();
+            var synthetic = user.Email;
+            _userService.GetByUsernameAsync(synthetic).Returns(_ =>
+            {
+                user.UserName = synthetic;
+                return user;
+            });
+
+            var result = await _authService.AuthenticateUser(Login(synthetic));
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Message, Is.EqualTo(GenericMessageKey));
+            Assert.That(user.UserName, Is.EqualTo(E164), "the login stays the number");
+            await _userService.DidNotReceive().GetByUsernameAsync(Arg.Any<string>());
+            await _userManager.DidNotReceive().UpdateAsync(Arg.Any<EformUser>());
+            Assert.That(_hasher.Verifications, Is.EqualTo(1), "refused like an unknown user: dummy hash paid");
+        }
+
+        [Test]
+        public async Task Login_PhoneOnly_LockedOut_DummyHashAndInvalid()
+        {
+            var user = PhoneOnlyUser();
+            GivenPhoneOnlyUser(user);
+            _userManager.IsLockedOutAsync(user).Returns(true);
+
+            var result = await _authService.AuthenticateUser(Login("20 00 00 01"));
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Message, Is.EqualTo(GenericMessageKey));
+            await _userManager.Received(1).FindByNameAsync(E164);
+            Assert.That(_hasher.Verifications, Is.EqualTo(1), "a locked account pays the dummy hash");
+            await _signInManager.DidNotReceive().CheckPasswordSignInAsync(
+                Arg.Any<EformUser>(), Arg.Any<string>(), Arg.Any<bool>());
+        }
+
+        [Test]
+        public async Task Login_PhoneOnly_NotConfirmed_NeverShowsSyntheticAddress()
+        {
+            var user = PhoneOnlyUser();
+            user.EmailConfirmed = false;
+            GivenPhoneOnlyUser(user);
+
+            var result = await _authService.AuthenticateUser(Login("20000001"));
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Message, Does.Not.Contain(PhoneOnlyLogin.Domain));
+            Assert.That(result.Message, Does.Contain(E164));
+        }
+
+        [Test]
         public async Task GoogleAuthenticatorKey_ByPhone_Works()
         {
             var user = PhoneOnlyUser();

@@ -856,6 +856,42 @@ public class ContactVerificationServiceTests : DbTestFixture
         Assert.That(rows.Select(r => r.Email), Is.EqualTo(new[] { "", "jane.doe@example.org", null }));
     }
 
+    [Test]
+    public void AdminUserRead_PhoneOnly_EmailBlank()
+    {
+        Assert.That(AdminService.DisplayEmail(PhoneOnlyLogin.SyntheticEmail(UniquePhone())), Is.Empty);
+        Assert.That(AdminService.DisplayEmail("jane.doe@example.org"), Is.EqualTo("jane.doe@example.org"));
+    }
+
+    [TestCase("")]
+    [TestCase(null)]
+    [TestCase("same")]
+    public void AdminUserUpdate_PhoneOnly_BlankOrSameAddress_KeepsLogin(string incoming)
+    {
+        var phone = UniquePhone();
+        var synthetic = PhoneOnlyLogin.SyntheticEmail(phone);
+        var user = new EformUser { UserName = phone, Email = synthetic };
+
+        AdminService.ApplyLoginEmail(user, incoming == "same" ? synthetic.ToUpperInvariant() : incoming);
+
+        Assert.That(user.UserName, Is.EqualTo(phone));
+        Assert.That(user.Email, Is.EqualTo(synthetic));
+    }
+
+    [Test]
+    public void AdminUserUpdate_PhoneOnly_RealAddress_MovesToEmailShape_NormalUserUnchanged()
+    {
+        var phone = UniquePhone();
+        var phoneOnly = new EformUser { UserName = phone, Email = PhoneOnlyLogin.SyntheticEmail(phone) };
+        var normal = new EformUser { UserName = "jane.doe@example.org", Email = "jane.doe@example.org" };
+
+        AdminService.ApplyLoginEmail(phoneOnly, "jane.doe@example.org");
+        AdminService.ApplyLoginEmail(normal, "john.doe@example.org");
+
+        Assert.That((phoneOnly.UserName, phoneOnly.Email), Is.EqualTo(("jane.doe@example.org", "jane.doe@example.org")));
+        Assert.That((normal.UserName, normal.Email), Is.EqualTo(("john.doe@example.org", "john.doe@example.org")));
+    }
+
     [TestCase("12345678", Phone)]
     [TestCase("12 34-56 78", Phone)]
     [TestCase("004512345678", Phone)]

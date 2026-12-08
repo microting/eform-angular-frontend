@@ -150,6 +150,7 @@ public sealed class CentralMirrorService(
             return (payload.Email, payload.Email);
         }
 
+        // A cleared (or unusable) portal phone keeps the login on the old number: the user has no other login.
         var e164 = PhoneOnlyLogin.ToE164(payload.PhoneNumber);
         return e164 == null ? (null, null) : (e164, PhoneOnlyLogin.SyntheticEmail(e164));
     }
