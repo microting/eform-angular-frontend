@@ -8,6 +8,243 @@
 // Token contract: --md-* (color), --status-*-bg/fg, --spacing-*, --radius-*,
 // --md-radius, --md-shadow, --font-family, --font-family-mono.
 
+// ---------------------------------------------------------------------------
+// Reusable workspace looks. Each mixin is included below at the exact place its
+// rules always were, so the workspace output does not change; other partials
+// (_adhoc.scss) include them to give their own components the same look in
+// every theme. Mixins emitting several rules take their selectors along;
+// "Declarations of" mixins are included inside the caller's own selector.
+// ---------------------------------------------------------------------------
+
+// Declarations of `.helper-text` (secondary text).
+@mixin ws-helper-text {
+  font-family: var(--font-family);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--md-on-surface-variant);
+}
+
+// `.status-chip` and its --aktiv/--afventer/--inaktiv/--info/--neutral variants.
+@mixin ws-status-chips {
+  .status-chip {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: var(--radius-sm, 4px);
+    font-family: var(--font-family);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .status-chip--aktiv {
+    background: var(--status-aktiv-bg);
+    color: var(--status-aktiv-fg);
+  }
+  .status-chip--afventer {
+    background: var(--status-afventer-bg);
+    color: var(--status-afventer-fg);
+  }
+  .status-chip--inaktiv {
+    background: var(--status-inaktiv-bg);
+    color: var(--status-inaktiv-fg);
+  }
+  .status-chip--info {
+    background: var(--md-primary-container);
+    color: var(--md-primary);
+  }
+  .status-chip--neutral {
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+  }
+}
+
+// Declarations of the `.tabs` row (a wrapping flex row of tab buttons).
+@mixin ws-tab-row {
+  display: flex;
+  gap: var(--spacing-sm, 8px);
+  margin-bottom: var(--spacing-sm, 8px);
+  flex-wrap: wrap;
+}
+
+// `.tab` buttons and the active tab (`.tab--active` / `.tab.active`); include it at or above the tab row.
+@mixin ws-tab-buttons {
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    border: none;
+    cursor: pointer;
+    border-radius: var(--radius-sm, 4px);
+    font-family: var(--font-family);
+    font-size: 0.9rem;
+    font-weight: 500;
+    padding: 8px 14px;
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+    transition: filter 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+    &:hover { filter: brightness(0.97); }
+  }
+  .tab--active,
+  .tab.active {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+}
+
+// Declarations of `.table-scroll`: the scroll frame around a native data table.
+@mixin ws-table-scroll {
+  overflow: auto;
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--md-surface-container);
+  table {
+    margin: 0;
+  }
+}
+
+// `.badge` and its success/warning/error/neutral variants.
+@mixin ws-badges {
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    border-radius: var(--radius-rounded-full, 999px);
+    padding: 2px 8px;
+    font-family: var(--font-family);
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .badge-success {
+    background: var(--status-aktiv-bg);
+    color: var(--status-aktiv-fg);
+  }
+  .badge-warning {
+    background: var(--status-afventer-bg);
+    color: var(--status-afventer-fg);
+  }
+  .badge-error {
+    background: var(--md-alert);
+    color: var(--md-on-primary);
+  }
+  .badge-neutral {
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface);
+  }
+}
+
+// Body of the native data-table look (frame, sticky header, cells, one row hover).
+// `$row-hover`: the hover colour (the workspace passes var(--ws-table-row-hover)).
+@mixin ws-native-table($row-hover) {
+  width: 100%;
+  // separate + zero spacing: rounded corners and cell borders that move
+  // with the sticky header (neither works with `collapse`).
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--font-family);
+  color: var(--md-on-surface);
+  background: var(--md-surface-container);
+
+  // Frame the table itself unless a wrapper (mtx-grid host, .table-scroll)
+  // already draws one. `clip` keeps the sticky header working.
+  &:not(.mtx-grid table):not(.table-scroll table) {
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-lg, 8px);
+    overflow: clip;
+  }
+
+  th,
+  td {
+    text-align: left;
+    border-bottom: 1px solid;
+    // Only the colour is !important: styles.scss's unscoped
+    // `.mtx-grid tbody tr td` forces --border (legacy tables sit inside a
+    // div.mtx-grid), while the last-row `border-bottom: none` must still win.
+    border-bottom-color: var(--md-surface-variant) !important;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-quaternary);
+    background: var(--bg);
+  }
+
+  td {
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.45;
+    vertical-align: middle;
+    color: var(--md-on-surface);
+    transition: background-color 0.12s ease;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  // Paint the cells, not the row, so a component's own `tr:hover` can't
+  // show through. The open menu's overlay steals :hover, so the row also
+  // stays lit while one of its menu triggers is expanded.
+  tbody tr:hover > td,
+  tbody tr:has(.mat-mdc-menu-trigger[aria-expanded="true"]) > td {
+    background-color: $row-hover;
+  }
+}
+
+// Declarations of `.table-sort-btn` (a header label button without button chrome).
+@mixin ws-table-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs, 6px);
+  margin: 0;
+  padding: 4px 8px 4px 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-family: var(--font-family);
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  &:hover {
+    color: var(--md-primary);
+  }
+}
+
+// Declarations of `.alert`.
+@mixin ws-alert {
+  border-left: 4px solid var(--md-alert);
+  background: color-mix(in srgb, var(--md-alert) 12%, transparent);
+  color: var(--md-on-surface);
+  padding: var(--spacing-sm, 10px) var(--spacing-md, 12px);
+  border-radius: var(--radius-sm, 4px);
+  margin-bottom: var(--spacing-sm, 10px);
+  font-family: var(--font-family);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+// Declarations of `.alert--error` (on top of ws-alert).
+@mixin ws-alert-error {
+  border-left-color: var(--md-alert);
+  background: color-mix(in srgb, var(--md-alert) 14%, transparent);
+}
+
+// Declarations of `.cell-sub` (the muted second line in a cell).
+@mixin ws-cell-sub {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--md-on-surface-variant);
+}
+
 body.theme-workspace {
   // 1. Type ramp utilities (README Foundations → Typography)
   .display {
@@ -44,11 +281,7 @@ body.theme-workspace {
   }
   .helper,
   .helper-text {
-    font-family: var(--font-family);
-    font-size: 0.875rem;
-    font-weight: 400;
-    line-height: 1.45;
-    color: var(--md-on-surface-variant);
+    @include ws-helper-text;
   }
   .drawer-subheader {
     font-family: var(--font-family);
@@ -154,35 +387,7 @@ body.theme-workspace {
     background: var(--md-primary);
     color: var(--md-on-primary);
   }
-  .status-chip {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-family);
-    font-size: 0.8rem;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-  .status-chip--aktiv {
-    background: var(--status-aktiv-bg);
-    color: var(--status-aktiv-fg);
-  }
-  .status-chip--afventer {
-    background: var(--status-afventer-bg);
-    color: var(--status-afventer-fg);
-  }
-  .status-chip--inaktiv {
-    background: var(--status-inaktiv-bg);
-    color: var(--status-inaktiv-fg);
-  }
-  .status-chip--info {
-    background: var(--md-primary-container);
-    color: var(--md-primary);
-  }
-  .status-chip--neutral {
-    background: var(--md-surface-variant);
-    color: var(--md-on-surface);
-  }
+  @include ws-status-chips;
   // A glyph inside a status chip (the user list's Login column) at the chip's text size.
   .status-chip .mat-icon {
     width: 1.2em;
@@ -410,31 +615,9 @@ body.theme-workspace {
 
   // 5. Tabs / segmented / breadcrumbs
   .tabs {
-    display: flex;
-    gap: var(--spacing-sm, 8px);
-    margin-bottom: var(--spacing-sm, 8px);
-    flex-wrap: wrap;
+    @include ws-tab-row;
   }
-  .tab {
-    display: inline-flex;
-    align-items: center;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-family);
-    font-size: 0.9rem;
-    font-weight: 500;
-    padding: 8px 14px;
-    background: var(--md-surface-variant);
-    color: var(--md-on-surface);
-    transition: filter 0.18s ease, background-color 0.18s ease, color 0.18s ease;
-    &:hover { filter: brightness(0.97); }
-  }
-  .tab--active,
-  .tab.active {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-  }
+  @include ws-tab-buttons;
   .segmented {
     display: inline-flex;
     border: 1px solid var(--md-outline);
@@ -551,34 +734,7 @@ body.theme-workspace {
     min-width: 0;
     margin-inline-end: var(--spacing-md);
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-radius: var(--radius-rounded-full, 999px);
-    padding: 2px 8px;
-    font-family: var(--font-family);
-    font-size: 0.8rem;
-    font-weight: 500;
-    line-height: 1.4;
-  }
-  .badge-success {
-    background: var(--status-aktiv-bg);
-    color: var(--status-aktiv-fg);
-  }
-  .badge-warning {
-    background: var(--status-afventer-bg);
-    color: var(--status-afventer-fg);
-  }
-  .badge-error {
-    background: var(--md-alert);
-    color: var(--md-on-primary);
-  }
-  .badge-neutral {
-    background: var(--md-surface-variant);
-    color: var(--md-on-surface);
-  }
+  @include ws-badges;
 
   // 7. Progress / slider (range) / pagination
   .progress {
@@ -706,94 +862,13 @@ body.theme-workspace {
   // Scroll wrapper doubles as the frame for its table. No height cap: a 220px
   // cap hid all rows past the third in the app.
   .table-scroll {
-    overflow: auto;
-    border: 1px solid var(--md-surface-variant);
-    border-radius: var(--radius-lg, 8px);
-    background: var(--md-surface-container);
-    table {
-      margin: 0;
-    }
+    @include ws-table-scroll;
   }
   #{$native-data-tables} {
-    width: 100%;
-    // separate + zero spacing: rounded corners and cell borders that move
-    // with the sticky header (neither works with `collapse`).
-    border-collapse: separate;
-    border-spacing: 0;
-    font-family: var(--font-family);
-    color: var(--md-on-surface);
-    background: var(--md-surface-container);
-
-    // Frame the table itself unless a wrapper (mtx-grid host, .table-scroll)
-    // already draws one. `clip` keeps the sticky header working.
-    &:not(.mtx-grid table):not(.table-scroll table) {
-      border: 1px solid var(--md-surface-variant);
-      border-radius: var(--radius-lg, 8px);
-      overflow: clip;
-    }
-
-    th,
-    td {
-      text-align: left;
-      border-bottom: 1px solid;
-      // Only the colour is !important: styles.scss's unscoped
-      // `.mtx-grid tbody tr td` forces --border (legacy tables sit inside a
-      // div.mtx-grid), while the last-row `border-bottom: none` must still win.
-      border-bottom-color: var(--md-surface-variant) !important;
-    }
-
-    thead th {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      padding: 12px 16px;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.45;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-quaternary);
-      background: var(--bg);
-    }
-
-    td {
-      padding: 12px 16px;
-      font-size: 14px;
-      font-weight: 400;
-      line-height: 1.45;
-      vertical-align: middle;
-      color: var(--md-on-surface);
-      transition: background-color 0.12s ease;
-    }
-
-    tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    // Paint the cells, not the row, so a component's own `tr:hover` can't
-    // show through. The open menu's overlay steals :hover, so the row also
-    // stays lit while one of its menu triggers is expanded.
-    tbody tr:hover > td,
-    tbody tr:has(.mat-mdc-menu-trigger[aria-expanded="true"]) > td {
-      background-color: var(--ws-table-row-hover);
-    }
+    @include ws-native-table(var(--ws-table-row-hover));
   }
   .table-sort-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs, 6px);
-    margin: 0;
-    padding: 4px 8px 4px 0;
-    border: none;
-    background: transparent;
-    font: inherit;
-    font-family: var(--font-family);
-    font-weight: 600;
-    color: inherit;
-    cursor: pointer;
-    &:hover {
-      color: var(--md-primary);
-    }
+    @include ws-table-sort-btn;
   }
   .sort-indicator {
     font-size: 20px;
@@ -914,15 +989,7 @@ body.theme-workspace {
   //     Dialog footer convention: text-button (cancel) left, filled-button
   //     (confirm) right — cancel uses `margin-right: auto` inside flex.
   .alert {
-    border-left: 4px solid var(--md-alert);
-    background: color-mix(in srgb, var(--md-alert) 12%, transparent);
-    color: var(--md-on-surface);
-    padding: var(--spacing-sm, 10px) var(--spacing-md, 12px);
-    border-radius: var(--radius-sm, 4px);
-    margin-bottom: var(--spacing-sm, 10px);
-    font-family: var(--font-family);
-    font-size: 0.9rem;
-    line-height: 1.45;
+    @include ws-alert;
   }
   .alert--success {
     border-left-color: var(--status-aktiv-bg);
@@ -934,8 +1001,7 @@ body.theme-workspace {
     color: var(--md-on-surface);
   }
   .alert--error {
-    border-left-color: var(--md-alert);
-    background: color-mix(in srgb, var(--md-alert) 14%, transparent);
+    @include ws-alert-error;
   }
   .alert--info {
     border-left-color: var(--md-primary);
@@ -1089,9 +1155,7 @@ body.theme-workspace {
     color: var(--md-on-surface-variant);
   }
   .cell-sub {
-    display: block;
-    font-size: 0.8rem;
-    color: var(--md-on-surface-variant);
+    @include ws-cell-sub;
   }
   .text-overdue {
     color: var(--md-alert);

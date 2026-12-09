@@ -8,7 +8,15 @@
 // and the cells use `.tabs`/`.tab`, `.badge`, `.status-chip--*`, `.tag`,
 // `.helper-text`, `.cell-sub`, `.alert--error`. Tokens only, and only ones that
 // exist in both _workspace.scss and _eform.scss (as _archive.scss).
+//
+// Those reused list classes are styled under `body.theme-workspace` only. The
+// default CMS theme (`body.theme-eform`) gets the same look from the parity
+// block at the end: the same ws-* mixins from _workspace-utilities.scss, scoped
+// to `body:not(.theme-workspace)` and to the Adhoc list, so the workspace rules
+// stay the only ones under the workspace theme.
 // =============================================================================
+
+@use "workspace-utilities" as ws;
 
 // 16 px Material icons inside text-sized controls.
 %adhoc-icon-16 {
@@ -45,8 +53,6 @@ app-adhoc-folder-tree {
 
 // ---- Tabs ------------------------------------------------------------------
 .adhoc-tabs {
-  margin-bottom: 0;
-
   .tab {
     gap: 6px;
   }
@@ -122,7 +128,9 @@ app-adhoc-folder-tree {
   padding: 6px 8px 0;
 }
 
-.adhoc-folder-tree .alert--error {
+// The tree's inline error (`.alert.alert--error`) sits inside the rail's padding. By id so it
+// beats the 10 px bottom margin of the shared .alert look in both themes.
+#adhocFolderTree .alert {
   margin: 8px 8px 0;
 }
 
@@ -224,4 +232,54 @@ app-adhoc-folder-tree {
   color: var(--md-on-primary);
   font-size: 13px;
   font-weight: 600;
+}
+
+// ---- Default theme parity ----------------------------------------------------
+// The workspace looks the list relies on, through the same mixins
+// _workspace-utilities.scss uses under body.theme-workspace, limited to the
+// Adhoc list, for every theme but the workspace one (where the originals apply).
+// Only the row hover differs on purpose: --ws-table-row-hover exists only in the
+// workspace theme, so the default theme passes its own --table-row-hover.
+body:not(.theme-workspace) {
+  .adhoc-tabs {
+    @include ws.ws-tab-row;
+    @include ws.ws-tab-buttons;
+    @include ws.ws-badges;
+  }
+
+  .adhoc-table {
+    @include ws.ws-badges;
+    @include ws.ws-status-chips;
+
+    .table-sort-btn {
+      @include ws.ws-table-sort-btn;
+    }
+
+    .cell-sub {
+      @include ws.ws-cell-sub;
+    }
+  }
+
+  .adhoc-table,
+  .adhoc-folder-tree {
+    .helper-text {
+      @include ws.ws-helper-text;
+    }
+  }
+
+  .adhoc-table-scroll {
+    @include ws.ws-table-scroll;
+  }
+
+  table.adhoc-table {
+    @include ws.ws-native-table(var(--table-row-hover));
+  }
+
+  .adhoc-folder-tree .alert {
+    @include ws.ws-alert;
+  }
+
+  .adhoc-folder-tree .alert--error {
+    @include ws.ws-alert-error;
+  }
 }
