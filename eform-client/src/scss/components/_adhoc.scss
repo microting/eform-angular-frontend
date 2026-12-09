@@ -409,3 +409,159 @@ body:not(.theme-workspace) {
     @include ws.ws-alert-error;
   }
 }
+
+// ---- WS-P: Regler and period filter ------------------------------------------
+// Web 6 (the Regler tab and its rule card) and Web 5 (the period row of Udførte
+// and Arkiverede). The chips, chip row, alerts and helper text are the
+// workspace classes; the parity block below gives them the same look in every
+// other theme, limited to these two blocks.
+
+// Regler sits at the right end of the tab row (mockup `.tabs .r`).
+.adhoc-tabs .adhoc-tab--end {
+  margin-left: auto;
+}
+
+// The small muted labels: "Periode" and "Gælder for".
+.adhoc-period__label,
+.adhoc-rule__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-rules .chip .mat-icon {
+  @extend %adhoc-icon-16;
+}
+
+// Period row: label, chips, Fra/Til and the "Aktiv periode" line, on a card surface like the filters.
+.adhoc-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-lg, 12px);
+  margin-bottom: var(--spacing-xl, 16px);
+  padding: var(--spacing-lg, 12px) var(--spacing-xl, 16px);
+  background: var(--md-surface);
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--md-radius);
+}
+
+.adhoc-period__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-lg, 12px);
+}
+
+.adhoc-period__date {
+  width: 170px;
+}
+
+// By id so it beats the shared .helper-text margins in both themes.
+#adhocPeriodActive {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .adhoc-period__dates,
+  .adhoc-period__date {
+    width: 100%;
+  }
+}
+
+// Regler: intro, the rule card, and "Flere regler kommer" with the disabled "Ny regel".
+.adhoc-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xl, 16px);
+  max-width: 880px;
+}
+
+.adhoc-rules__intro {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg, 12px);
+  padding: var(--spacing-xl, 16px);
+  background: var(--md-surface);
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--md-radius);
+}
+
+.adhoc-rule__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-lg, 12px);
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+}
+
+.adhoc-rule__description {
+  margin: 0;
+}
+
+// By id so it beats the 10 px bottom margin of the shared .alert look in both themes.
+#adhocRuleMeaning {
+  margin: 0;
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+}
+
+.adhoc-rules__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-lg, 12px);
+}
+
+// ---- WS-P default theme parity -------------------------------------------------
+// The workspace looks Regler and the period row rely on, through the same mixins
+// _workspace-utilities.scss uses under body.theme-workspace, for every theme but
+// the workspace one.
+body:not(.theme-workspace) {
+  .adhoc-rules,
+  .adhoc-period {
+    .chip {
+      @include ws.ws-chip;
+    }
+
+    .chip-selected {
+      @include ws.ws-chip-selected;
+    }
+
+    .chip-row {
+      @include ws.ws-chip-row;
+    }
+
+    .helper-text {
+      @include ws.ws-helper-text;
+    }
+  }
+
+  .adhoc-rules {
+    .alert {
+      @include ws.ws-alert;
+    }
+
+    .alert--info {
+      @include ws.ws-alert-info;
+    }
+
+    .alert--error {
+      @include ws.ws-alert-error;
+    }
+  }
+}
