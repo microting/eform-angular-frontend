@@ -282,30 +282,6 @@
   color: var(--md-on-surface-variant);
 }
 
-// Declarations of `.chip` (a toggle chip).
-@mixin ws-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs, 6px);
-  border: none;
-  cursor: pointer;
-  border-radius: var(--radius-sm, 4px);
-  font-family: var(--font-family);
-  font-size: 0.9rem;
-  font-weight: 500;
-  padding: 6px 12px;
-  background: var(--md-surface-variant);
-  color: var(--md-on-surface);
-  transition: filter 0.18s ease, background-color 0.18s ease;
-  &:hover { filter: brightness(0.97); }
-}
-
-// Declarations of `.chip-selected`.
-@mixin ws-chip-selected {
-  background: var(--md-primary);
-  color: var(--md-on-primary);
-}
-
 // Declarations of `.tag` (a static label).
 @mixin ws-tag {
   display: inline-flex;
