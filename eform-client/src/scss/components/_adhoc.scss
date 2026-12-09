@@ -433,17 +433,22 @@ body:not(.theme-workspace) {
   @extend %adhoc-icon-16;
 }
 
+// The card surface of the period row and the rule card.
+%adhoc-card {
+  background: var(--md-surface);
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--md-radius);
+}
+
 // Period row: label, chips, Fra/Til and the "Aktiv periode" line, on a card surface like the filters.
 .adhoc-period {
+  @extend %adhoc-card;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-lg, 12px);
   margin-bottom: var(--spacing-xl, 16px);
   padding: var(--spacing-lg, 12px) var(--spacing-xl, 16px);
-  background: var(--md-surface);
-  border: 1px solid var(--md-surface-variant);
-  border-radius: var(--md-radius);
 }
 
 .adhoc-period__dates {
@@ -483,13 +488,11 @@ body:not(.theme-workspace) {
 }
 
 .adhoc-rule {
+  @extend %adhoc-card;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-lg, 12px);
   padding: var(--spacing-xl, 16px);
-  background: var(--md-surface);
-  border: 1px solid var(--md-surface-variant);
-  border-radius: var(--md-radius);
 }
 
 .adhoc-rule__head {
