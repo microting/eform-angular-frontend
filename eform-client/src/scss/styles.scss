@@ -1307,6 +1307,9 @@ body.theme-eform {
 body.theme-eform .nav-header {
   display: flex;
   width: 1920px;
+  // Never wider than the viewport: a fixed 1920 px bar made every default-theme page scroll sideways
+  // on smaller screens (and gave a 390 px phone a 1920 px wide document).
+  max-width: 100%;
   padding: var(--520-px, 20px) var(--app-bar-padding-x);
   justify-content: space-between;
   align-items: center;

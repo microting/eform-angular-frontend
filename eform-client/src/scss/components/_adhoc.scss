@@ -297,6 +297,30 @@ app-adhoc-folder-tree {
   }
 }
 
+// The tightest desktop step (about 800 px for the list, e.g. the workspace theme with the sidebar
+// open at 1440 px): narrower cell padding and Mappe/Ejendom at 80 px, so the row menu stays inside
+// the frame.
+@container (max-width: 860px) {
+  #adhocTaskTable th,
+  #adhocTaskTable td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  #adhocTaskTable .col-select,
+  #adhocTaskTable .col-actions {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .adhoc-table {
+    .adhoc-folder-link,
+    td.col-property > div {
+      max-width: 80px;
+    }
+  }
+}
+
 .adhoc-comment-count {
   display: inline-flex;
   align-items: center;
