@@ -17,6 +17,21 @@
 // =============================================================================
 
 @use "workspace-utilities" as ws;
+@use "workspace-mat-overrides" as wsmat;
+
+// The checkbox and menu columns need less side padding than the text columns. By id so it beats
+// the shared table.table cell padding in both themes.
+#adhocTaskTable th,
+#adhocTaskTable td {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+#adhocTaskTable .col-select,
+#adhocTaskTable .col-actions {
+  padding-left: 8px;
+  padding-right: 8px;
+}
 
 // 16 px Material icons inside text-sized controls.
 %adhoc-icon-16 {
@@ -45,6 +60,8 @@ app-adhoc-folder-tree {
 }
 
 .adhoc-center {
+  // The list's columns size by the space the list really gets (folder pane and sidebar included).
+  container-type: inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -172,13 +189,61 @@ app-adhoc-folder-tree {
     cursor: pointer;
   }
 
-  .col-select {
-    width: 48px;
+  // Column sizing: Opgave takes the free space, the short columns shrink to their content.
+  th {
+    white-space: nowrap;
+  }
+
+  .col-select,
+  .col-assigned,
+  .col-deadline,
+  .col-status,
+  .col-actions {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  // Tildelt may list several names: it wraps at spaces, but one short name stays on one line.
+  td.col-assigned {
+    min-width: 80px;
+    white-space: normal;
   }
 
   .col-actions {
-    width: 56px;
     text-align: right;
+  }
+
+  .col-title {
+    width: 100%;
+  }
+
+  // A title wraps at spaces only once Opgave is at its minimum, never inside a word.
+  .adhoc-title-line {
+    min-width: 200px;
+
+    b {
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+  }
+
+  // Mappe and Ejendom give way first: one line each, cut with an ellipsis past 160 px.
+  td.col-property > div {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  td.col-folder {
+    white-space: nowrap;
+  }
+
+  // The sortable headers read like the others: the button takes the header's case and spacing.
+  thead .table-sort-btn {
+    text-transform: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
   }
 
   // A selected row keeps the Archive's "current row" tint; hover still paints over it like every row.
@@ -192,10 +257,43 @@ app-adhoc-folder-tree {
     white-space: nowrap;
   }
 
+  .adhoc-folder-link {
+    max-width: 160px;
+  }
+
   .adhoc-folder-link span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+// Common desktop with the sidebar open (about 830 px for the list): Mappe and Ejendom give way
+// further, Tildelt wraps at spaces down to 64 px and the cells pad 10 px, so the table fits
+// without sideways scrolling. Narrower than that, it scrolls inside its frame.
+@container (max-width: 1000px) {
+  #adhocTaskTable th,
+  #adhocTaskTable td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  #adhocTaskTable .col-select,
+  #adhocTaskTable .col-actions {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .adhoc-table {
+    .adhoc-folder-link,
+    td.col-property > div {
+      max-width: 96px;
+    }
+
+    td.col-assigned {
+      min-width: 64px;
+    }
   }
 }
 
@@ -250,6 +348,10 @@ body:not(.theme-workspace) {
   .adhoc-table {
     @include ws.ws-badges;
     @include ws.ws-status-chips;
+
+    .mat-mdc-checkbox {
+      @include wsmat.ws-mat-checkbox;
+    }
 
     .table-sort-btn {
       @include ws.ws-table-sort-btn;
