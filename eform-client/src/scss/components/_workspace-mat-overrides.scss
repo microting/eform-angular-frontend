@@ -24,6 +24,71 @@
 // design-system class hooks (.btn-filled etc.) — those live in sibling files.
 // ---------------------------------------------------------------------------
 
+// The workspace mat-checkbox look (primary box, on-primary mark, no state-layer halo or ripple);
+// included below in `.mat-mdc-checkbox`, and by _adhoc.scss for the Adhoc list in every theme.
+@mixin ws-mat-checkbox {
+  // Angular Material 18+ M3 reads --mat-checkbox-*-icon-color for the
+  // visible box border/fill colors. Without these, the unselected box
+  // resolves to M3's default mid-gray (#3f4948) and the selected box to
+  // the accent-palette teal (#006a6a). Design manual uses the native
+  // input's accent-color: var(--md-primary) — mirror that with primary
+  // fill on selected + --md-outline border on unselected.
+  --mat-checkbox-unselected-icon-color: var(--md-outline);
+  --mat-checkbox-unselected-hover-icon-color: var(--md-outline);
+  --mat-checkbox-unselected-focus-icon-color: var(--md-outline);
+  --mat-checkbox-selected-icon-color: var(--md-primary);
+  --mat-checkbox-selected-hover-icon-color: var(--md-primary);
+  --mat-checkbox-selected-focus-icon-color: var(--md-primary);
+  --mat-checkbox-selected-pressed-icon-color: var(--md-primary);
+  --mat-checkbox-selected-checkmark-color: var(--md-on-primary);
+  --mat-checkbox-disabled-selected-icon-color:
+    color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+  --mat-checkbox-disabled-unselected-icon-color:
+    color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+  --mat-checkbox-label-text-color: var(--md-on-surface);
+  --mat-checkbox-label-text-font: var(--font-family);
+  --mat-checkbox-disabled-label-color:
+    color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+
+  // Suppress M3's state-layer halo (greyish/teal disc behind the box on
+  // hover/focus/press) AND the CDK click ripple. Design manual checkboxes
+  // have no halo — native `accent-color` with no rippled state surface.
+  // Zeroing opacity only hides the static `.mdc-checkbox__ripple` disc;
+  // the CDK `.mat-ripple-element` injected on mousedown has its opacity
+  // animated from 0 → ~0.16 by JS and its bg painted via the
+  // state-layer-COLOR tokens (a higher-specificity Material rule than
+  // `--mat-ripple-color`). Set the colors to transparent so any ripple
+  // CDK draws paints invisible regardless of the opacity animation.
+  --mat-checkbox-unselected-hover-state-layer-opacity: 0;
+  --mat-checkbox-unselected-focus-state-layer-opacity: 0;
+  --mat-checkbox-unselected-pressed-state-layer-opacity: 0;
+  --mat-checkbox-selected-hover-state-layer-opacity: 0;
+  --mat-checkbox-selected-focus-state-layer-opacity: 0;
+  --mat-checkbox-selected-pressed-state-layer-opacity: 0;
+  --mat-checkbox-unselected-hover-state-layer-color: transparent;
+  --mat-checkbox-unselected-focus-state-layer-color: transparent;
+  --mat-checkbox-unselected-pressed-state-layer-color: transparent;
+  --mat-checkbox-selected-hover-state-layer-color: transparent;
+  --mat-checkbox-selected-focus-state-layer-color: transparent;
+  --mat-checkbox-selected-pressed-state-layer-color: transparent;
+  --mat-ripple-color: transparent;
+
+  // Defensive --mdc- fallback (kept for older internal MDC paths; M3 18+
+  // ignores most of these in favor of the --mat-* namespace above).
+  --mdc-checkbox-unselected-icon-color: var(--md-outline);
+  --mdc-checkbox-selected-icon-color: var(--md-primary);
+  --mdc-checkbox-selected-checkmark-color: var(--md-on-primary);
+
+  .mdc-form-field {
+    color: var(--md-on-surface);
+    font-family: var(--font-family);
+  }
+
+  .mdc-checkbox__background {
+    border-radius: 2px;
+  }
+}
+
 body.theme-workspace {
 
   // =========================================================================
@@ -547,66 +612,7 @@ body.theme-workspace {
   // =========================================================================
 
   .mat-mdc-checkbox {
-    // Angular Material 18+ M3 reads --mat-checkbox-*-icon-color for the
-    // visible box border/fill colors. Without these, the unselected box
-    // resolves to M3's default mid-gray (#3f4948) and the selected box to
-    // the accent-palette teal (#006a6a). Design manual uses the native
-    // input's accent-color: var(--md-primary) — mirror that with primary
-    // fill on selected + --md-outline border on unselected.
-    --mat-checkbox-unselected-icon-color: var(--md-outline);
-    --mat-checkbox-unselected-hover-icon-color: var(--md-outline);
-    --mat-checkbox-unselected-focus-icon-color: var(--md-outline);
-    --mat-checkbox-selected-icon-color: var(--md-primary);
-    --mat-checkbox-selected-hover-icon-color: var(--md-primary);
-    --mat-checkbox-selected-focus-icon-color: var(--md-primary);
-    --mat-checkbox-selected-pressed-icon-color: var(--md-primary);
-    --mat-checkbox-selected-checkmark-color: var(--md-on-primary);
-    --mat-checkbox-disabled-selected-icon-color:
-      color-mix(in srgb, var(--md-on-surface) 38%, transparent);
-    --mat-checkbox-disabled-unselected-icon-color:
-      color-mix(in srgb, var(--md-on-surface) 38%, transparent);
-    --mat-checkbox-label-text-color: var(--md-on-surface);
-    --mat-checkbox-label-text-font: var(--font-family);
-    --mat-checkbox-disabled-label-color:
-      color-mix(in srgb, var(--md-on-surface) 38%, transparent);
-
-    // Suppress M3's state-layer halo (greyish/teal disc behind the box on
-    // hover/focus/press) AND the CDK click ripple. Design manual checkboxes
-    // have no halo — native `accent-color` with no rippled state surface.
-    // Zeroing opacity only hides the static `.mdc-checkbox__ripple` disc;
-    // the CDK `.mat-ripple-element` injected on mousedown has its opacity
-    // animated from 0 → ~0.16 by JS and its bg painted via the
-    // state-layer-COLOR tokens (a higher-specificity Material rule than
-    // `--mat-ripple-color`). Set the colors to transparent so any ripple
-    // CDK draws paints invisible regardless of the opacity animation.
-    --mat-checkbox-unselected-hover-state-layer-opacity: 0;
-    --mat-checkbox-unselected-focus-state-layer-opacity: 0;
-    --mat-checkbox-unselected-pressed-state-layer-opacity: 0;
-    --mat-checkbox-selected-hover-state-layer-opacity: 0;
-    --mat-checkbox-selected-focus-state-layer-opacity: 0;
-    --mat-checkbox-selected-pressed-state-layer-opacity: 0;
-    --mat-checkbox-unselected-hover-state-layer-color: transparent;
-    --mat-checkbox-unselected-focus-state-layer-color: transparent;
-    --mat-checkbox-unselected-pressed-state-layer-color: transparent;
-    --mat-checkbox-selected-hover-state-layer-color: transparent;
-    --mat-checkbox-selected-focus-state-layer-color: transparent;
-    --mat-checkbox-selected-pressed-state-layer-color: transparent;
-    --mat-ripple-color: transparent;
-
-    // Defensive --mdc- fallback (kept for older internal MDC paths; M3 18+
-    // ignores most of these in favor of the --mat-* namespace above).
-    --mdc-checkbox-unselected-icon-color: var(--md-outline);
-    --mdc-checkbox-selected-icon-color: var(--md-primary);
-    --mdc-checkbox-selected-checkmark-color: var(--md-on-primary);
-
-    .mdc-form-field {
-      color: var(--md-on-surface);
-      font-family: var(--font-family);
-    }
-
-    .mdc-checkbox__background {
-      border-radius: 2px;
-    }
+    @include ws-mat-checkbox;
   }
 
   // =========================================================================
