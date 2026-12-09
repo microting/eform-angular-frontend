@@ -11,9 +11,12 @@
 //
 // Those reused list classes are styled under `body.theme-workspace` only. The
 // default CMS theme (`body.theme-eform`) gets the same look from the parity
-// block at the end, scoped to `body:not(.theme-workspace)` and to the Adhoc
-// list, so the workspace rules stay the only ones under the workspace theme.
+// block at the end: the same ws-* mixins from _workspace-utilities.scss, scoped
+// to `body:not(.theme-workspace)` and to the Adhoc list, so the workspace rules
+// stay the only ones under the workspace theme.
 // =============================================================================
+
+@use "workspace-utilities" as ws;
 
 // 16 px Material icons inside text-sized controls.
 %adhoc-icon-16 {
@@ -232,191 +235,48 @@ app-adhoc-folder-tree {
 }
 
 // ---- Default theme parity ----------------------------------------------------
-// The workspace utility rules the list relies on, copied value for value from
-// _workspace-utilities.scss and limited to the Adhoc list, for every theme but
-// the workspace one (where the originals apply unchanged).
+// The workspace looks the list relies on, through the same mixins
+// _workspace-utilities.scss uses under body.theme-workspace, limited to the
+// Adhoc list, for every theme but the workspace one (where the originals apply).
+// Only the row hover differs on purpose: --ws-table-row-hover exists only in the
+// workspace theme, so the default theme passes its own --table-row-hover.
 body:not(.theme-workspace) {
   .adhoc-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm, 8px);
-
-    .tab {
-      display: inline-flex;
-      align-items: center;
-      border: none;
-      cursor: pointer;
-      border-radius: var(--radius-sm, 4px);
-      font-family: var(--font-family);
-      font-size: 0.9rem;
-      font-weight: 500;
-      padding: 8px 14px;
-      background: var(--md-surface-variant);
-      color: var(--md-on-surface);
-      transition: filter 0.18s ease, background-color 0.18s ease, color 0.18s ease;
-
-      &:hover {
-        filter: brightness(0.97);
-      }
-    }
-
-    .tab--active {
-      background: var(--md-primary);
-      color: var(--md-on-primary);
-    }
-  }
-
-  .adhoc-tabs,
-  .adhoc-table {
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      border-radius: var(--radius-rounded-full, 999px);
-      padding: 2px 8px;
-      font-family: var(--font-family);
-      font-size: 0.8rem;
-      font-weight: 500;
-      line-height: 1.4;
-    }
-
-    .badge-error {
-      background: var(--md-alert);
-      color: var(--md-on-primary);
-    }
+    @include ws.ws-tab-row;
+    @include ws.ws-tab-buttons;
+    @include ws.ws-badges;
   }
 
   .adhoc-table {
-    .status-chip {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: var(--radius-sm, 4px);
-      font-family: var(--font-family);
-      font-size: 0.8rem;
-      font-weight: 600;
-      line-height: 1.4;
-    }
-
-    .status-chip--aktiv {
-      background: var(--status-aktiv-bg);
-      color: var(--status-aktiv-fg);
-    }
-
-    .status-chip--afventer {
-      background: var(--status-afventer-bg);
-      color: var(--status-afventer-fg);
-    }
-
-    .status-chip--info {
-      background: var(--md-primary-container);
-      color: var(--md-primary);
-    }
-
-    .status-chip--neutral {
-      background: var(--md-surface-variant);
-      color: var(--md-on-surface);
-    }
+    @include ws.ws-badges;
+    @include ws.ws-status-chips;
 
     .table-sort-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--spacing-xs, 6px);
-      margin: 0;
-      padding: 4px 8px 4px 0;
-      border: none;
-      background: transparent;
-      font: inherit;
-      font-family: var(--font-family);
-      font-weight: 600;
-      color: inherit;
-      cursor: pointer;
-
-      &:hover {
-        color: var(--md-primary);
-      }
+      @include ws.ws-table-sort-btn;
     }
 
     .cell-sub {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--md-on-surface-variant);
+      @include ws.ws-cell-sub;
     }
   }
 
   .adhoc-table,
   .adhoc-folder-tree {
     .helper-text {
-      font-family: var(--font-family);
-      font-size: 0.875rem;
-      font-weight: 400;
-      line-height: 1.45;
-      color: var(--md-on-surface-variant);
+      @include ws.ws-helper-text;
     }
   }
 
-  // The frame, sticky header, cell padding and the one hover of table.table in .table-scroll.
   .adhoc-table-scroll {
-    overflow: auto;
-    border: 1px solid var(--md-surface-variant);
-    border-radius: var(--radius-lg, 8px);
-    background: var(--md-surface-container);
+    @include ws.ws-table-scroll;
   }
 
   table.adhoc-table {
-    width: 100%;
-    margin: 0;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-family: var(--font-family);
-    color: var(--md-on-surface);
-    background: var(--md-surface-container);
-
-    th,
-    td {
-      text-align: left;
-      border-bottom: 1px solid var(--md-surface-variant);
-    }
-
-    thead th {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      padding: 12px 16px;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.45;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-quaternary);
-      background: var(--bg);
-    }
-
-    td {
-      padding: 12px 16px;
-      font-size: 14px;
-      font-weight: 400;
-      line-height: 1.45;
-      vertical-align: middle;
-      transition: background-color 0.12s ease;
-    }
-
-    tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    tbody tr:hover > td,
-    tbody tr:has(.mat-mdc-menu-trigger[aria-expanded="true"]) > td {
-      background-color: var(--table-row-hover);
-    }
+    @include ws.ws-native-table(var(--table-row-hover));
   }
 
   .adhoc-folder-tree .alert--error {
-    border-left: 4px solid var(--md-alert);
-    background: color-mix(in srgb, var(--md-alert) 14%, transparent);
-    color: var(--md-on-surface);
-    padding: var(--spacing-sm, 10px) var(--spacing-md, 12px);
-    border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-family);
-    font-size: 0.9rem;
-    line-height: 1.45;
+    @include ws.ws-alert;
+    @include ws.ws-alert-error;
   }
 }
