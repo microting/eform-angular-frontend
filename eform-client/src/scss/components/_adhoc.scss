@@ -1,0 +1,227 @@
+// =============================================================================
+// Adhoc — backend-configuration "Adhoc" list, M6 Web 1 "Listen" + Web 7 "Mapper"
+// -----------------------------------------------------------------------------
+// Folder pane (345 px) | task list. Only what the reused classes do not cover:
+// the tree is the Archive tree (`.archive-rail`, `.archive-folder-row*`), the
+// bulk bar is `.archive-selbar`, the list is the workspace `table.table` inside
+// `.table-scroll` (frame, sticky header, one hover for every row — no striping),
+// and the cells use `.tabs`/`.tab`, `.badge`, `.status-chip--*`, `.tag`,
+// `.helper-text`, `.cell-sub`, `.alert--error`. Tokens only, and only ones that
+// exist in both _workspace.scss and _eform.scss (as _archive.scss).
+// =============================================================================
+
+// 16 px Material icons inside text-sized controls.
+%adhoc-icon-16 {
+  flex: none;
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+// The tree host takes no box: its nav.archive-rail is the grid item.
+app-adhoc-folder-tree {
+  display: contents;
+}
+
+.adhoc-workspace {
+  display: grid;
+  grid-template-columns: 345px minmax(0, 1fr);
+  gap: var(--spacing-xl, 16px);
+  align-items: start;
+}
+
+@media (max-width: 767.98px) {
+  .adhoc-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.adhoc-center {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg, 12px);
+}
+
+// ---- Tabs ------------------------------------------------------------------
+.adhoc-tabs {
+  margin-bottom: 0;
+
+  .tab {
+    gap: 6px;
+  }
+
+  .tab .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+// ---- Folder tree -------------------------------------------------------------
+// Indent per level (the depth is set inline as --adhoc-folder-depth).
+.adhoc-folder-row {
+  padding-left: calc(var(--adhoc-folder-depth, 0) * 18px);
+}
+
+// C14: folder names are never bold, selected or not.
+.adhoc-folder-row .archive-folder-row__name,
+.adhoc-folder-row.archive-folder-row--selected .archive-folder-row__name {
+  font-weight: 400;
+}
+
+// Rename, move and delete appear on hover, keyboard focus and the selected row.
+.adhoc-folder-row__edit,
+.adhoc-folder-row__move,
+.adhoc-folder-row__delete {
+  --mat-icon-button-state-layer-size: 28px;
+  flex: none;
+  padding: 2px;
+  opacity: 0;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-folder-row:hover,
+.adhoc-folder-row:focus-within,
+.adhoc-folder-row.archive-folder-row--selected {
+  .adhoc-folder-row__edit,
+  .adhoc-folder-row__move,
+  .adhoc-folder-row__delete {
+    opacity: 1;
+  }
+}
+
+// Drop between two folders: a line at the top or bottom of the row.
+.adhoc-folder-row--drop-before {
+  box-shadow: inset 0 2px 0 var(--md-primary);
+}
+
+.adhoc-folder-row--drop-after {
+  box-shadow: inset 0 -2px 0 var(--md-primary);
+}
+
+.adhoc-folder-row__rename {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+// The rows under the tree: fold all, new folder, and the "Flyt mappe" picker.
+.adhoc-folder-tree__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 8px 0;
+}
+
+.adhoc-folder-tree .alert--error {
+  margin: 8px 8px 0;
+}
+
+// Text buttons: "Fold alle ud", "Ny mappe i …" and the Mappe cell's folder link.
+.adhoc-link-btn,
+.adhoc-folder-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--md-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+
+  .mat-icon {
+    @extend %adhoc-icon-16;
+  }
+}
+
+// ---- List ------------------------------------------------------------------
+// The scroll frame holds the sticky header (from table.table) in view.
+.adhoc-table-scroll {
+  max-height: calc(100vh - 300px);
+  min-height: 360px;
+}
+
+.adhoc-table {
+  tbody tr.adhoc-task-row {
+    cursor: pointer;
+  }
+
+  .col-select {
+    width: 48px;
+  }
+
+  .col-actions {
+    width: 56px;
+    text-align: right;
+  }
+
+  // A selected row keeps the Archive's "current row" tint; hover still paints over it like every row.
+  tbody tr.adhoc-task-row--selected > td {
+    background-color: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container));
+  }
+
+  // A chip never breaks inside ("Overskredet 05.12", "I gang").
+  td.col-deadline,
+  td.col-status {
+    white-space: nowrap;
+  }
+
+  .adhoc-folder-link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.adhoc-comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+
+  .mat-icon {
+    @extend %adhoc-icon-16;
+  }
+}
+
+// Title, Haster, tags and the comment count on one wrapping line.
+.adhoc-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.adhoc-bulk-move {
+  min-width: 240px;
+}
+
+// The "{n} opgaver" ghost under the pointer while rows are dragged; off-screen otherwise.
+.adhoc-drag-image {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  padding: 4px 10px;
+  border-radius: var(--radius-lg, 8px);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
