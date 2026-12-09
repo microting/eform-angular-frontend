@@ -282,6 +282,53 @@
   color: var(--md-on-surface-variant);
 }
 
+// Declarations of `.tag` (a static label).
+@mixin ws-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs, 6px);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 4px);
+  font-family: var(--font-family);
+  font-size: 0.82rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: var(--md-surface-variant);
+  color: var(--md-on-surface);
+}
+
+// Declarations of `.tag-success`.
+@mixin ws-tag-success {
+  // Maps to documented green band; uses status-aktiv tokens to stay token-driven.
+  background: color-mix(in srgb, var(--status-aktiv-bg) 14%, var(--md-surface));
+  color: var(--status-aktiv-bg);
+}
+
+// Declarations of `.alert--warning` (on top of ws-alert).
+@mixin ws-alert-warning {
+  border-left-color: var(--status-afventer-bg);
+  background: color-mix(in srgb, var(--status-afventer-bg) 18%, transparent);
+  color: var(--md-on-surface);
+}
+
+// Declarations of the DS field input (`.field > input|select|textarea`).
+@mixin ws-field-input {
+  // Keep padding and border inside the 100% width (the host has no global reset).
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--radius-sm, 4px);
+  padding: 11px 12px;
+  font: inherit;
+  font-family: var(--font-family);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  &:focus {
+    outline: none;
+    border-color: var(--md-primary);
+  }
+}
+
 body.theme-workspace {
   // 1. Type ramp utilities (README Foundations → Typography)
   .display {
@@ -426,17 +473,7 @@ body.theme-workspace {
     opacity: 0.8;
   }
   .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs, 6px);
-    padding: 6px 10px;
-    border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-family);
-    font-size: 0.82rem;
-    font-weight: 500;
-    border: 1px solid transparent;
-    background: var(--md-surface-variant);
-    color: var(--md-on-surface);
+    @include ws-tag;
   }
   .tag-primary {
     display: inline-block;
@@ -450,9 +487,7 @@ body.theme-workspace {
     color: var(--md-primary);
   }
   .tag-success {
-    // Maps to documented green band; uses status-aktiv tokens to stay token-driven.
-    background: color-mix(in srgb, var(--status-aktiv-bg) 14%, var(--md-surface));
-    color: var(--status-aktiv-bg);
+    @include ws-tag-success;
   }
   .tag-warning {
     background: color-mix(in srgb, var(--status-afventer-bg) 20%, var(--md-surface));
@@ -523,20 +558,7 @@ body.theme-workspace {
   .form-grid > input,
   .form-grid > select,
   .form-grid > textarea {
-    // Keep padding and border inside the 100% width (the host has no global reset).
-    box-sizing: border-box;
-    width: 100%;
-    border: 1px solid var(--md-outline);
-    border-radius: var(--radius-sm, 4px);
-    padding: 11px 12px;
-    font: inherit;
-    font-family: var(--font-family);
-    background: var(--md-surface);
-    color: var(--md-on-surface);
-    &:focus {
-      outline: none;
-      border-color: var(--md-primary);
-    }
+    @include ws-field-input;
   }
   // Six select variants — match eform-style.css.
   .select-1 select,
@@ -1017,9 +1039,7 @@ body.theme-workspace {
     background: color-mix(in srgb, var(--status-aktiv-bg) 12%, transparent);
   }
   .alert--warning {
-    border-left-color: var(--status-afventer-bg);
-    background: color-mix(in srgb, var(--status-afventer-bg) 18%, transparent);
-    color: var(--md-on-surface);
+    @include ws-alert-warning;
   }
   .alert--error {
     @include ws-alert-error;
