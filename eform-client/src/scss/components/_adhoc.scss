@@ -457,15 +457,10 @@ app-adhoc-folder-tree {
 
 .adhoc-panel__input,
 .adhoc-panel__textarea {
-  width: 100%;
+  // The DS field input, a step lower, with a visible focus ring.
+  @include ws.ws-field-input;
   min-width: 0;
-  box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--md-outline);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--md-surface);
-  color: var(--md-on-surface);
-  font: inherit;
 
   &:focus {
     outline: 2px solid var(--md-primary);
@@ -826,15 +821,16 @@ app-adhoc-folder-tree {
 
 .adhoc-panel__dispatch-actions,
 .adhoc-panel__footer,
-.adhoc-panel__leave-actions {
+.adhoc-confirm-bar__actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-#adhocPanel .adhoc-panel__leave,
-#adhocPanel .adhoc-panel__delete-bar {
+// The leave and delete prompts (app-adhoc-confirm-bar). By id: the shared .alert look (and its default-theme
+// parity rule) sets a bottom margin with higher specificity than a class.
+#adhocPanel .adhoc-confirm-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -846,8 +842,7 @@ app-adhoc-folder-tree {
   }
 }
 
-.adhoc-panel__leave-text,
-.adhoc-panel__delete-text {
+.adhoc-confirm-bar__text {
   flex: 1 1 180px;
 }
 
@@ -855,7 +850,8 @@ app-adhoc-folder-tree {
   flex: 1 1 auto;
 }
 
-// Markér udført is the green action (mockup "knap ok").
+// Markér udført is the green action (mockup "knap ok"). The ids here and on the button sizes below: the workspace
+// `body.theme-workspace button.btn-*` rules outrank any class selector of the panel.
 #adhocPanel .adhoc-panel__complete {
   background: var(--status-aktiv-bg);
   border-color: var(--status-aktiv-bg);
