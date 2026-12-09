@@ -10,6 +10,14 @@
 // exist in both _workspace.scss and _eform.scss (as _archive.scss).
 // =============================================================================
 
+// 16 px Material icons inside text-sized controls.
+%adhoc-icon-16 {
+  flex: none;
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
 // The tree host takes no box: its nav.archive-rail is the grid item.
 app-adhoc-folder-tree {
   display: contents;
@@ -62,8 +70,9 @@ app-adhoc-folder-tree {
   font-weight: 400;
 }
 
-// Rename and delete appear on hover, keyboard focus and the selected row.
+// Rename, move and delete appear on hover, keyboard focus and the selected row.
 .adhoc-folder-row__edit,
+.adhoc-folder-row__move,
 .adhoc-folder-row__delete {
   --mat-icon-button-state-layer-size: 28px;
   flex: none;
@@ -76,6 +85,7 @@ app-adhoc-folder-tree {
 .adhoc-folder-row:focus-within,
 .adhoc-folder-row.archive-folder-row--selected {
   .adhoc-folder-row__edit,
+  .adhoc-folder-row__move,
   .adhoc-folder-row__delete {
     opacity: 1;
   }
@@ -103,8 +113,8 @@ app-adhoc-folder-tree {
   }
 }
 
-.adhoc-folder-tree__foldall,
-.adhoc-folder-tree__new {
+// The rows under the tree: fold all, new folder, and the "Flyt mappe" picker.
+.adhoc-folder-tree__bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -138,10 +148,7 @@ app-adhoc-folder-tree {
   }
 
   .mat-icon {
-    flex: none;
-    font-size: 16px;
-    width: 16px;
-    height: 16px;
+    @extend %adhoc-icon-16;
   }
 }
 
@@ -166,10 +173,9 @@ app-adhoc-folder-tree {
     text-align: right;
   }
 
-  td.col-title {
-    > * + * {
-      margin-left: 6px;
-    }
+  // A selected row keeps the Archive's "current row" tint; hover still paints over it like every row.
+  tbody tr.adhoc-task-row--selected > td {
+    background-color: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container));
   }
 
   // A chip never breaks inside ("Overskredet 05.12", "I gang").
@@ -189,13 +195,18 @@ app-adhoc-folder-tree {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  vertical-align: middle;
 
   .mat-icon {
-    font-size: 16px;
-    width: 16px;
-    height: 16px;
+    @extend %adhoc-icon-16;
   }
+}
+
+// Title, Haster, tags and the comment count on one wrapping line.
+.adhoc-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .adhoc-bulk-move {
