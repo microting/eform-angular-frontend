@@ -238,6 +238,43 @@
   background: color-mix(in srgb, var(--md-alert) 14%, transparent);
 }
 
+// Declarations of `.chip` (a filter/toggle chip button) and its hover.
+@mixin ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs, 6px);
+  border: none;
+  cursor: pointer;
+  border-radius: var(--radius-sm, 4px);
+  font-family: var(--font-family);
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  background: var(--md-surface-variant);
+  color: var(--md-on-surface);
+  transition: filter 0.18s ease, background-color 0.18s ease;
+  &:hover { filter: brightness(0.97); }
+}
+
+// Declarations of `.chip-selected` (on top of ws-chip).
+@mixin ws-chip-selected {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+// Declarations of `.chip-row` (a wrapping row of chips).
+@mixin ws-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+// Declarations of `.alert--info` (on top of ws-alert).
+@mixin ws-alert-info {
+  border-left-color: var(--md-primary);
+  background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface));
+}
+
 // Declarations of `.cell-sub` (the muted second line in a cell).
 @mixin ws-cell-sub {
   display: block;
@@ -368,24 +405,10 @@ body.theme-workspace {
 
   // 3. Chips & tags (status chips use --status-*-bg/fg)
   .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs, 6px);
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-family);
-    font-size: 0.9rem;
-    font-weight: 500;
-    padding: 6px 12px;
-    background: var(--md-surface-variant);
-    color: var(--md-on-surface);
-    transition: filter 0.18s ease, background-color 0.18s ease;
-    &:hover { filter: brightness(0.97); }
+    @include ws-chip;
   }
   .chip-selected {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
+    @include ws-chip-selected;
   }
   @include ws-status-chips;
   // A glyph inside a status chip (the user list's Login column) at the chip's text size.
@@ -396,9 +419,7 @@ body.theme-workspace {
     vertical-align: -0.25em;
   }
   .chip-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
+    @include ws-chip-row;
   }
   .chip__count {
     font-weight: 700;
@@ -1004,8 +1025,7 @@ body.theme-workspace {
     @include ws-alert-error;
   }
   .alert--info {
-    border-left-color: var(--md-primary);
-    background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface));
+    @include ws-alert-info;
   }
   // Toast snackbar — toggle visibility via `.show`. Token-driven (no #323232).
   .snackbar {
