@@ -12,8 +12,8 @@ namespace eFormAPI.Web.Services;
 /// <summary>
 /// "Live property worker" means an SDK Worker with this email that is not removed —
 /// the same test AdminService.Read uses for IsDeviceUser, so the two agree on who is a
-/// worker. A phone-only login (#8274) has a synthetic address and its worker has no
-/// e-mail, so that worker is matched by phone number instead.
+/// worker. A phone-only login (#8274) has a synthetic address, which its worker stores on
+/// Worker.Email too; a legacy phone-only worker has no e-mail and is matched by phone number.
 /// </summary>
 public class WorkerAccountLookup(IEFormCoreService coreHelper) : IWorkerAccountLookup
 {
@@ -27,12 +27,19 @@ public class WorkerAccountLookup(IEFormCoreService coreHelper) : IWorkerAccountL
         var core = await coreHelper.GetCore();
         await using var sdkDbContext = core.DbContextHelper.GetDbContext();
         var liveWorkers = sdkDbContext.Workers.Where(x => x.WorkflowState != Constants.WorkflowStates.Removed);
-        if (!PhoneOnlyLogin.IsSynthetic(email))
+        // A phone-only worker stores its login's synthetic address too (BackendConfiguration #1577).
+        if (await liveWorkers.AnyAsync(x => x.Email == email))
         {
-            return await liveWorkers.AnyAsync(x => x.Email == email);
+            return true;
         }
 
-        // Stored phones are free text ("20 00 00 01", "0045..."), so they are normalised in memory.
+        if (!PhoneOnlyLogin.IsSynthetic(email))
+        {
+            return false;
+        }
+
+        // A legacy phone-only worker has no e-mail. Stored phones are free text ("20 00 00 01", "0045..."),
+        // so they are normalised in memory.
         var phones = await liveWorkers
             .Where(x => (x.Email == null || x.Email == "") && x.PhoneNumber != null && x.PhoneNumber != "")
             .Select(x => x.PhoneNumber)
