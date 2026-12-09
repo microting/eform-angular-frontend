@@ -356,6 +356,529 @@ app-adhoc-folder-tree {
   font-weight: 600;
 }
 
+// ---- WS-O: side panel (Web 2 Opgaven, Web 3 Ny opgave, Web 4 Tildel og udsend) ----
+// A 380 px aside beside the list: a third grid column from 1280 px, over the list from 768 px,
+// full width under it on a phone. Fields, boxes, the Udsend block and the footer stack in one column.
+// The task open in the panel keeps the Archive "current row" tint, as a selected row.
+.adhoc-table tbody tr.adhoc-task-row--active > td {
+  background-color: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container));
+}
+
+.adhoc-workspace--panel-open {
+  position: relative;
+}
+
+@media (min-width: 1280px) {
+  .adhoc-workspace.adhoc-workspace--panel-open {
+    grid-template-columns: 345px minmax(0, 1fr) 380px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .adhoc-workspace--panel-open .adhoc-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 380px;
+    max-height: none;
+    z-index: 2;
+    box-shadow: var(--md-shadow);
+  }
+}
+
+.adhoc-panel {
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+  padding: 16px;
+  border-left: 1px solid var(--md-surface-variant);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font-family: var(--font-family);
+  font-size: 0.875rem;
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+  }
+
+  .mat-icon {
+    @extend %adhoc-icon-16;
+  }
+
+  // Icon buttons (close, "…") keep Material's 24 px glyph.
+  .mat-mdc-icon-button .mat-icon {
+    font-size: 24px;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.adhoc-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adhoc-panel__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-panel[data-mode="create"] .adhoc-panel__title {
+  color: var(--md-on-surface);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.adhoc-panel__field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.adhoc-panel__label,
+.adhoc-panel__heading {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-panel__input,
+.adhoc-panel__textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  font: inherit;
+
+  &:focus {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -1px;
+    border-color: var(--md-primary);
+  }
+
+  &:disabled {
+    background: var(--md-surface-variant);
+    color: var(--md-on-surface-variant);
+  }
+}
+
+.adhoc-panel__input--title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.adhoc-panel__textarea {
+  resize: vertical;
+}
+
+// Ejendom and Område side by side.
+.adhoc-panel__row2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+// The selects take their cell's width, never more.
+.adhoc-panel mtx-select {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.adhoc-panel__chips,
+.adhoc-deadline__chips,
+.adhoc-assignees,
+.adhoc-assignee-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// Chips in the panel are a size smaller than the filter chips. By id so it beats the shared
+// .chip look in both themes.
+#adhocPanel .chip {
+  padding: 4px 10px;
+  font-size: 0.82rem;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+    filter: none;
+  }
+}
+
+.adhoc-panel__inline {
+  display: flex;
+  gap: 6px;
+
+  .adhoc-panel__input {
+    flex: 1 1 auto;
+  }
+}
+
+// ---- Billeder: 64 px thumbnails with a remove button in the corner
+.adhoc-panel__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adhoc-photo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--md-surface-variant);
+  overflow: hidden;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: zoom-in;
+  }
+}
+
+.adhoc-photo--add {
+  border: 1px dashed var(--md-outline);
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+}
+
+.adhoc-photo__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-rounded-full, 999px);
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+// ---- Draft bar: stays at the bottom of the panel's scroll while the draft is dirty
+.adhoc-panel__draft-bar {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--md-surface-variant);
+  background: var(--md-surface);
+}
+
+.adhoc-panel__draft-text {
+  flex: 1 1 auto;
+  font-weight: 700;
+}
+
+// ---- Boxes: Mappe, Tildelt, Kommentarer, Historik
+.adhoc-panel__box {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--md-surface-container);
+}
+
+.adhoc-panel__box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adhoc-panel__box-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+// ---- Udfør senest: quick-pick chips and the week-numbered month
+.adhoc-deadline {
+  display: grid;
+  gap: 8px;
+}
+
+.adhoc-cal {
+  padding: 8px;
+  border: 1px solid var(--md-surface-variant);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--md-surface);
+}
+
+.adhoc-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adhoc-cal__month {
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.adhoc-cal__nav {
+  display: inline-grid;
+  place-items: center;
+}
+
+.adhoc-cal__grid {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+
+  th {
+    padding: 4px 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
+  }
+
+  td {
+    padding: 1px;
+  }
+}
+
+.adhoc-cal__week {
+  font-size: 0.75rem;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-cal__day {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--md-on-surface);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--md-surface-variant);
+  }
+
+  &:disabled {
+    color: var(--md-on-surface-variant);
+    opacity: 0.38;
+    cursor: default;
+  }
+}
+
+.adhoc-cal__day--outside {
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-cal__day--today {
+  border-color: var(--md-primary);
+}
+
+.adhoc-cal__day.adhoc-cal__day--selected {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.adhoc-cal__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+// ---- Tildelt: recipient tags, struck-through removals, the picker
+.adhoc-assignee {
+  max-width: 100%;
+}
+
+// Recipient tags keep their fill in both themes: theme.scss's `body.theme-light .tag` (white) loads
+// after the workspace .tag look and would otherwise blank them. By id so it beats both.
+#adhocPanel .tag {
+  background: var(--md-surface-variant);
+}
+
+#adhocPanel .tag.tag-success {
+  @include ws.ws-tag-success;
+}
+
+.adhoc-assignee__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adhoc-assignee__remove {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.adhoc-tag--removed {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.adhoc-pending-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.adhoc-pending-summary__added {
+  color: var(--status-aktiv-bg);
+  font-weight: 600;
+}
+
+.adhoc-pending-summary__removed {
+  text-decoration: line-through;
+}
+
+.adhoc-assignee-picker {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--md-surface-variant);
+}
+
+.adhoc-assignee-picker__label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+// ---- Kommentarer (C10 header) and Historik
+.adhoc-comments {
+  display: grid;
+  gap: 8px;
+}
+
+.adhoc-comment__head {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--md-on-surface-variant);
+}
+
+.adhoc-comment__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.adhoc-comment-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+
+  .adhoc-panel__textarea {
+    flex: 1 1 auto;
+  }
+}
+
+.adhoc-comment-send {
+  flex: none;
+  color: var(--md-primary);
+}
+
+.adhoc-panel__history {
+  display: grid;
+  gap: 2px;
+  color: var(--md-on-surface-variant);
+  font-size: 0.8rem;
+}
+
+// ---- Udsend / Opret block, the prompts and the footer
+.adhoc-panel__dispatch {
+  display: grid;
+  gap: 6px;
+}
+
+.adhoc-panel__dispatch-actions,
+.adhoc-panel__footer,
+.adhoc-panel__leave-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#adhocPanel .adhoc-panel__leave,
+#adhocPanel .adhoc-panel__delete-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.adhoc-panel__leave-text,
+.adhoc-panel__delete-text {
+  flex: 1 1 180px;
+}
+
+.adhoc-panel__spacer {
+  flex: 1 1 auto;
+}
+
+// Markér udført is the green action (mockup "knap ok").
+#adhocPanel .adhoc-panel__complete {
+  background: var(--status-aktiv-bg);
+  border-color: var(--status-aktiv-bg);
+  color: var(--status-aktiv-fg);
+}
+
+#adhocPanel .adhoc-panel__delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--md-alert);
+}
+
+// Buttons in the panel are a step lower than the page buttons, in both themes.
+#adhocPanel .btn-primary,
+#adhocPanel .btn-secondary,
+#adhocPanel .btn-cancel,
+#adhocPanel .btn-delete {
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
 // ---- Default theme parity ----------------------------------------------------
 // The workspace looks the list relies on, through the same mixins
 // _workspace-utilities.scss uses under body.theme-workspace, limited to the
@@ -407,6 +930,41 @@ body:not(.theme-workspace) {
 
   .adhoc-folder-tree .alert--error {
     @include ws.ws-alert-error;
+  }
+
+  // WS-O: the side panel's chips, tags, prompts and checkbox in the default theme.
+  .adhoc-panel {
+    .chip {
+      @include ws.ws-chip;
+    }
+
+    .chip-selected {
+      @include ws.ws-chip-selected;
+    }
+
+    .tag {
+      @include ws.ws-tag;
+    }
+
+    .helper-text {
+      @include ws.ws-helper-text;
+    }
+
+    .alert {
+      @include ws.ws-alert;
+    }
+
+    .alert--warning {
+      @include ws.ws-alert-warning;
+    }
+
+    .alert--error {
+      @include ws.ws-alert-error;
+    }
+
+    .mat-mdc-checkbox {
+      @include wsmat.ws-mat-checkbox;
+    }
   }
 }
 
