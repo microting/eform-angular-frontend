@@ -60,6 +60,8 @@ app-adhoc-folder-tree {
 }
 
 .adhoc-center {
+  // The list's columns size by the space the list really gets (folder pane and sidebar included).
+  container-type: inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -264,6 +266,34 @@ app-adhoc-folder-tree {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+// Common desktop with the sidebar open (about 830 px for the list): Mappe and Ejendom give way
+// further, Tildelt wraps at spaces down to 64 px and the cells pad 10 px, so the table fits
+// without sideways scrolling. Narrower than that, it scrolls inside its frame.
+@container (max-width: 1000px) {
+  #adhocTaskTable th,
+  #adhocTaskTable td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  #adhocTaskTable .col-select,
+  #adhocTaskTable .col-actions {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .adhoc-table {
+    .adhoc-folder-link,
+    td.col-property > div {
+      max-width: 96px;
+    }
+
+    td.col-assigned {
+      min-width: 64px;
+    }
   }
 }
 
