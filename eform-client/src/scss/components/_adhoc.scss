@@ -321,6 +321,21 @@ app-adhoc-folder-tree {
   }
 }
 
+// A list this narrow (the 380 px side panel open at 1440 px leaves about 420 px): Mappe, Ejendom and Tildelt go,
+// the open task's panel shows them. Checkbox, Opgave (still never broken mid-word), Udfør senest and Status stay.
+@container (max-width: 700px) {
+  #adhocTaskTable .col-folder,
+  #adhocTaskTable .col-property,
+  #adhocTaskTable .col-assigned {
+    display: none;
+  }
+
+  // Opgave gives way to the chips: its titles still wrap at spaces only.
+  .adhoc-table .adhoc-title-line {
+    min-width: 120px;
+  }
+}
+
 .adhoc-comment-count {
   display: inline-flex;
   align-items: center;
@@ -488,6 +503,11 @@ app-adhoc-folder-tree {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+}
+
+// The selects' form fields take their cell's width (Material's own 180 px infix would spill into the next cell).
+.adhoc-panel .adhoc-panel__select {
+  width: 100%;
 }
 
 // The selects take their cell's width, never more.
