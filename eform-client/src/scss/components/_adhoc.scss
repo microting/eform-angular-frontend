@@ -53,8 +53,6 @@ app-adhoc-folder-tree {
 
 // ---- Tabs ------------------------------------------------------------------
 .adhoc-tabs {
-  margin-bottom: 0;
-
   .tab {
     gap: 6px;
   }
@@ -130,7 +128,9 @@ app-adhoc-folder-tree {
   padding: 6px 8px 0;
 }
 
-.adhoc-folder-tree .alert--error {
+// The tree's inline error (`.alert.alert--error`) sits inside the rail's padding. By id so it
+// beats the 10 px bottom margin of the shared .alert look in both themes.
+#adhocFolderTree .alert {
   margin: 8px 8px 0;
 }
 
@@ -275,8 +275,11 @@ body:not(.theme-workspace) {
     @include ws.ws-native-table(var(--table-row-hover));
   }
 
-  .adhoc-folder-tree .alert--error {
+  .adhoc-folder-tree .alert {
     @include ws.ws-alert;
+  }
+
+  .adhoc-folder-tree .alert--error {
     @include ws.ws-alert-error;
   }
 }
