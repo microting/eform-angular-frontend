@@ -1142,3 +1142,90 @@ body:not(.theme-workspace) {
     }
   }
 }
+
+// ---- WS-U: KPI tiles -----------------------------------------------------------
+// The key-figure row at the top of the list column (Åbne opgaver with the module
+// status chip, Overskredne, Haster, Udført de sidste 7 dage, Løst inden for
+// fristen). The tiles are the workspace `.kpi-card`, the chip `.status-chip--*`
+// and the error line `.helper-text`; the parity block below gives them the same
+// look in every theme. It lives in `.adhoc-center`, so the list's container
+// queries size it beside the folder pane and the side panel. Flat tiles: no
+// hover. By id, so the tile tweaks beat the shared `.kpi-card` rules in both themes: a class selector would
+// not (`body.theme-workspace .kpi-card` is 0,2,1; the parity block's `body:not(…) .adhoc-kpis .kpi-card` 0,3,1).
+#adhocKpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--spacing-md, 8px);
+
+  > .helper-text {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .adhoc-kpi {
+    min-width: 0;
+    align-content: start;
+    padding: 10px 12px;
+  }
+
+  .kpi-card__value {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+
+  .status-chip {
+    justify-self: start;
+  }
+
+  // Overskredne and Haster above zero.
+  .adhoc-kpi--alert .kpi-card__value {
+    color: var(--md-alert);
+  }
+
+  // Løst inden for fristen: at or above the 85 % target, or below it. The modifier sets only the colour.
+  .adhoc-kpi--on-target,
+  .adhoc-kpi--below-target {
+    border-left: 4px solid var(--adhoc-kpi-accent);
+  }
+
+  .adhoc-kpi--on-target {
+    --adhoc-kpi-accent: var(--status-aktiv-bg);
+  }
+
+  .adhoc-kpi--below-target {
+    --adhoc-kpi-accent: var(--status-afventer-bg);
+  }
+}
+
+// The tightest desktop step and the side panel: two columns, the on-time tile across both.
+@container (max-width: 860px) {
+  #adhocKpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #adhocKpi-onTime {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 700px) {
+  #adhocKpis .kpi-card__value {
+    font-size: 1.4rem;
+  }
+}
+
+// ---- WS-U default theme parity -------------------------------------------------
+// The workspace looks the tiles rely on, through the same mixins
+// _workspace-utilities.scss uses under body.theme-workspace, for every theme but
+// the workspace one. Keep it in sync with the classes the tiles use: one ws-*
+// mixin per workspace class in adhoc-kpi-tiles.component.html (.kpi-card*,
+// .status-chip*, .helper-text).
+body:not(.theme-workspace) .adhoc-kpis {
+  @include ws.ws-kpi-cards;
+  @include ws.ws-status-chips;
+
+  .helper-text {
+    @include ws.ws-helper-text;
+  }
+}
