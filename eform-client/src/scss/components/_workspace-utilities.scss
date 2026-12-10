@@ -311,6 +311,37 @@
   color: var(--md-on-surface);
 }
 
+// `.kpi-card` with its nested `strong`, `__label`, `__value` and `__hint`.
+@mixin ws-kpi-cards {
+  .kpi-card {
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-sm, 4px);
+    padding: var(--spacing-md, 12px);
+    display: grid;
+    gap: var(--spacing-xs, 4px);
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+    strong {
+      font-size: 1.4rem;
+      font-weight: 700;
+    }
+  }
+  .kpi-card__label {
+    font-size: 0.8rem;
+    color: var(--md-on-surface-variant);
+  }
+  .kpi-card__value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-card__hint {
+    font-size: 0.8rem;
+    color: var(--text-quaternary);
+  }
+}
+
 // Declarations of the DS field input (`.field > input|select|textarea`).
 @mixin ws-field-input {
   // Keep padding and border inside the 100% width (the host has no global reset).
@@ -715,33 +746,7 @@ body.theme-workspace {
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: var(--spacing-lg);
   }
-  .kpi-card {
-    border: 1px solid var(--md-surface-variant);
-    border-radius: var(--radius-sm, 4px);
-    padding: var(--spacing-md, 12px);
-    display: grid;
-    gap: var(--spacing-xs, 4px);
-    background: var(--md-surface-container);
-    color: var(--md-on-surface);
-    strong {
-      font-size: 1.4rem;
-      font-weight: 700;
-    }
-  }
-  .kpi-card__label {
-    font-size: 0.8rem;
-    color: var(--md-on-surface-variant);
-  }
-  .kpi-card__value {
-    font-size: 1.6rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-  }
-  .kpi-card__hint {
-    font-size: 0.8rem;
-    color: var(--text-quaternary);
-  }
+  @include ws-kpi-cards;
   .card {
     background: var(--md-surface-container);
     border-radius: var(--md-radius);
