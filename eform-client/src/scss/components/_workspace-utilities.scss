@@ -11,9 +11,8 @@
 // ---------------------------------------------------------------------------
 // Reusable workspace looks. Each mixin is included below at the exact place its
 // rules always were, so the workspace output does not change; other partials
-// (_adhoc.scss) include them to give their own components the same look in
-// every theme. Mixins emitting several rules take their selectors along;
-// "Declarations of" mixins are included inside the caller's own selector.
+// (_adhoc.scss) include them to give their own components the same look. Mixins
+// emitting several rules take their selectors along; "Declarations of" mixins are included inside the caller's own selector.
 // ---------------------------------------------------------------------------
 
 // Declarations of `.helper-text` (secondary text).
