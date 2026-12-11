@@ -1,14 +1,13 @@
 // =============================================================================
-// Page gutter — both themes (eForm Classic and eForm new design)
+// Page gutter
 // -----------------------------------------------------------------------------
 // Page content starts directly under the top bar and in line with the burger
 // glyph in it (#8102).
 // The glyph sits at the toolbar's horizontal padding plus the icon button's
 // inset around its 24px icon, so the content card's horizontal padding is
 // built from the same two tokens the toolbar uses — change one and the page
-// gutter follows. The content card has no margin (--content-card-margin is 0
-// in both themes) and no top padding, so this padding is the page's only
-// inset.
+// gutter follows. The content card has no margin (--content-card-margin is 0)
+// and no top padding, so this padding is the page's only inset.
 // The drawer, when open in side mode, pushes the card; the gutter is then
 // measured from the drawer edge instead of the viewport edge.
 // =============================================================================
@@ -27,21 +26,15 @@ body {
   --page-gutter-x: calc(var(--app-bar-padding-x) + var(--app-bar-icon-inset));
 }
 
-// Icon inset = (icon button size − 24px icon) / 2, per theme:
-//   new design: 42px button (_workspace-mat-overrides.scss "Icon button")
-//   Classic:    28px button (libs/theme.scss, body.theme-eform .mat-mdc-icon-button)
+// Icon inset = (icon button size − 24px icon) / 2: the 42px icon button of
+// _workspace-mat-overrides.scss ("Icon button").
 body.theme-workspace {
   --app-bar-icon-inset: 9px;
 }
 
-body.theme-eform {
-  --app-bar-icon-inset: 2px;
-}
-
-// Scoped to the two theme classes (one of which is always on <body>) so the
-// rules keep the specificity they had as workspace-only rules and still beat
-// plugin component styles on the page roots below.
-body:is(.theme-eform, .theme-workspace) {
+// Scoped to the theme class so the rules beat plugin component styles on the
+// page roots below.
+body.theme-workspace {
   mat-drawer-container .content-card {
     box-sizing: border-box;
     padding-left: var(--page-gutter-x);
@@ -53,11 +46,10 @@ body:is(.theme-eform, .theme-workspace) {
   }
 
   // The page starts directly under the top bar: no line, no gap, no separate
-  // sub-header "bar". The sub-header is flat — no card border (Classic paints
-  // one on every .mat-mdc-card), no tint, no radius — and drops the
-  // horizontal part of its `.p-3` (padding: 1rem !important), so its title
-  // lines up with the burger and the table under it; the 16px top/bottom and
-  // the mb-3 stay. !important beats the utility's and the card rules' own.
+  // sub-header "bar". The sub-header is flat — no card border, no tint, no
+  // radius — and drops the horizontal part of its `.p-3` (padding: 1rem
+  // !important), so its title lines up with the burger and the table under it;
+  // the 16px top/bottom and the mb-3 stay. !important beats the utility's and the card rules' own.
   // Scoped to the content card: the simple-layout connection-setup page
   // (div.p-3 > eform-new-subheader) has no gutter and keeps its inset.
   mat-drawer-container .content-card .eform-sub-header {

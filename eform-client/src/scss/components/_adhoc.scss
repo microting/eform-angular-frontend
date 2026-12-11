@@ -6,21 +6,14 @@
 // bulk bar is `.archive-selbar`, the list is the workspace `table.table` inside
 // `.table-scroll` (frame, sticky header, one hover for every row — no striping),
 // and the cells use `.tabs`/`.tab`, `.badge`, `.status-chip--*`, `.tag`,
-// `.helper-text`, `.cell-sub`, `.alert--error`. Tokens only, and only ones that
-// exist in both _workspace.scss and _eform.scss (as _archive.scss).
-//
-// Those reused list classes are styled under `body.theme-workspace` only. The
-// default CMS theme (`body.theme-eform`) gets the same look from the parity
-// block at the end: the same ws-* mixins from _workspace-utilities.scss, scoped
-// to `body:not(.theme-workspace)` and to the Adhoc list, so the workspace rules
-// stay the only ones under the workspace theme.
+// `.helper-text`, `.cell-sub`, `.alert--error`. Tokens only (as _archive.scss).
+// Those reused list classes are styled under `body.theme-workspace`.
 // =============================================================================
 
 @use "workspace-utilities" as ws;
-@use "workspace-mat-overrides" as wsmat;
 
 // The checkbox and menu columns need less side padding than the text columns. By id so it beats
-// the shared table.table cell padding in both themes.
+// the shared table.table cell padding.
 #adhocTaskTable th,
 #adhocTaskTable td {
   padding-left: 12px;
@@ -146,7 +139,7 @@ app-adhoc-folder-tree {
 }
 
 // The tree's inline error (`.alert.alert--error`) sits inside the rail's padding. By id so it
-// beats the 10 px bottom margin of the shared .alert look in both themes.
+// beats the 10 px bottom margin of the shared .alert look.
 #adhocFolderTree .alert {
   margin: 8px 8px 0;
 }
@@ -527,7 +520,7 @@ app-adhoc-folder-tree {
 }
 
 // Chips in the panel are a size smaller than the filter chips. By id so it beats the shared
-// .chip look in both themes.
+// .chip look.
 #adhocPanel .chip {
   padding: 4px 10px;
   font-size: 0.82rem;
@@ -735,7 +728,7 @@ app-adhoc-folder-tree {
   max-width: 100%;
 }
 
-// Recipient tags keep their fill in both themes: theme.scss's `body.theme-light .tag` (white) loads
+// Recipient tags keep their fill: theme.scss's `body.theme-light .tag` (white) loads
 // after the workspace .tag look and would otherwise blank them. By id so it beats both.
 #adhocPanel .tag {
   background: var(--md-surface-variant);
@@ -848,8 +841,8 @@ app-adhoc-folder-tree {
   gap: 8px;
 }
 
-// The leave and delete prompts (app-adhoc-confirm-bar). By id: the shared .alert look (and its default-theme
-// parity rule) sets a bottom margin with higher specificity than a class.
+// The leave and delete prompts (app-adhoc-confirm-bar). By id: the shared .alert look sets a
+// bottom margin with higher specificity than a class.
 #adhocPanel .adhoc-confirm-bar {
   display: flex;
   align-items: center;
@@ -885,7 +878,7 @@ app-adhoc-folder-tree {
   color: var(--md-alert);
 }
 
-// Buttons in the panel are a step lower than the page buttons, in both themes.
+// Buttons in the panel are a step lower than the page buttons.
 #adhocPanel .btn-primary,
 #adhocPanel .btn-secondary,
 #adhocPanel .btn-cancel,
@@ -895,100 +888,10 @@ app-adhoc-folder-tree {
   padding: 6px 14px;
 }
 
-// ---- Default theme parity ----------------------------------------------------
-// The workspace looks the list relies on, through the same mixins
-// _workspace-utilities.scss uses under body.theme-workspace, limited to the
-// Adhoc list, for every theme but the workspace one (where the originals apply).
-// Only the row hover differs on purpose: --ws-table-row-hover exists only in the
-// workspace theme, so the default theme passes its own --table-row-hover.
-body:not(.theme-workspace) {
-  .adhoc-tabs {
-    @include ws.ws-tab-row;
-    @include ws.ws-tab-buttons;
-    @include ws.ws-badges;
-  }
-
-  .adhoc-table {
-    @include ws.ws-badges;
-    @include ws.ws-status-chips;
-
-    .mat-mdc-checkbox {
-      @include wsmat.ws-mat-checkbox;
-    }
-
-    .table-sort-btn {
-      @include ws.ws-table-sort-btn;
-    }
-
-    .cell-sub {
-      @include ws.ws-cell-sub;
-    }
-  }
-
-  .adhoc-table,
-  .adhoc-folder-tree {
-    .helper-text {
-      @include ws.ws-helper-text;
-    }
-  }
-
-  .adhoc-table-scroll {
-    @include ws.ws-table-scroll;
-  }
-
-  table.adhoc-table {
-    @include ws.ws-native-table(var(--table-row-hover));
-  }
-
-  .adhoc-folder-tree .alert {
-    @include ws.ws-alert;
-  }
-
-  .adhoc-folder-tree .alert--error {
-    @include ws.ws-alert-error;
-  }
-
-  // WS-O: the side panel's chips, tags, prompts and checkbox in the default theme.
-  .adhoc-panel {
-    .chip {
-      @include ws.ws-chip;
-    }
-
-    .chip-selected {
-      @include ws.ws-chip-selected;
-    }
-
-    .tag {
-      @include ws.ws-tag;
-    }
-
-    .helper-text {
-      @include ws.ws-helper-text;
-    }
-
-    .alert {
-      @include ws.ws-alert;
-    }
-
-    .alert--warning {
-      @include ws.ws-alert-warning;
-    }
-
-    .alert--error {
-      @include ws.ws-alert-error;
-    }
-
-    .mat-mdc-checkbox {
-      @include wsmat.ws-mat-checkbox;
-    }
-  }
-}
-
 // ---- WS-P: Regler and period filter ------------------------------------------
 // Web 6 (the Regler tab and its rule card) and Web 5 (the period row of Udførte
 // and Arkiverede). The chips, chip row, alerts and helper text are the
-// workspace classes; the parity block below gives them the same look in every
-// other theme, limited to these two blocks.
+// workspace classes.
 
 // Regler sits at the right end of the tab row (mockup `.tabs .r`).
 .adhoc-tabs .adhoc-tab--end {
@@ -1035,7 +938,7 @@ body:not(.theme-workspace) {
   width: 170px;
 }
 
-// By id so it beats the shared .helper-text margins in both themes.
+// By id so it beats the shared .helper-text margins.
 #adhocPeriodActive {
   flex-basis: 100%;
   margin: 0;
@@ -1086,7 +989,7 @@ body:not(.theme-workspace) {
   margin: 0;
 }
 
-// By id so it beats the 10 px bottom margin of the shared .alert look in both themes.
+// By id so it beats the 10 px bottom margin of the shared .alert look.
 #adhocRuleMeaning {
   margin: 0;
 
@@ -1104,54 +1007,14 @@ body:not(.theme-workspace) {
   gap: var(--spacing-lg, 12px);
 }
 
-// ---- WS-P default theme parity -------------------------------------------------
-// The workspace looks Regler and the period row rely on, through the same mixins
-// _workspace-utilities.scss uses under body.theme-workspace, for every theme but
-// the workspace one.
-body:not(.theme-workspace) {
-  .adhoc-rules,
-  .adhoc-period {
-    .chip {
-      @include ws.ws-chip;
-    }
-
-    .chip-selected {
-      @include ws.ws-chip-selected;
-    }
-
-    .chip-row {
-      @include ws.ws-chip-row;
-    }
-
-    .helper-text {
-      @include ws.ws-helper-text;
-    }
-  }
-
-  .adhoc-rules {
-    .alert {
-      @include ws.ws-alert;
-    }
-
-    .alert--info {
-      @include ws.ws-alert-info;
-    }
-
-    .alert--error {
-      @include ws.ws-alert-error;
-    }
-  }
-}
-
 // ---- WS-U: KPI tiles -----------------------------------------------------------
 // The key-figure row at the top of the list column (Åbne opgaver with the module
 // status chip, Overskredne, Haster, Udført de sidste 7 dage, Løst inden for
 // fristen). The tiles are the workspace `.kpi-card`, the chip `.status-chip--*`
-// and the error line `.helper-text`; the parity block below gives them the same
-// look in every theme. It lives in `.adhoc-center`, so the list's container
-// queries size it beside the folder pane and the side panel. Flat tiles: no
-// hover. By id, so the tile tweaks beat the shared `.kpi-card` rules in both themes: a class selector would
-// not (`body.theme-workspace .kpi-card` is 0,2,1; the parity block's `body:not(…) .adhoc-kpis .kpi-card` 0,3,1).
+// and the error line `.helper-text`. It lives in `.adhoc-center`, so the list's
+// container queries size it beside the folder pane and the side panel. Flat
+// tiles: no hover. By id, so the tile tweaks beat the shared `.kpi-card` rules:
+// a class selector would not (`body.theme-workspace .kpi-card` is 0,2,1).
 #adhocKpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1212,20 +1075,5 @@ body:not(.theme-workspace) {
 @container (max-width: 700px) {
   #adhocKpis .kpi-card__value {
     font-size: 1.4rem;
-  }
-}
-
-// ---- WS-U default theme parity -------------------------------------------------
-// The workspace looks the tiles rely on, through the same mixins
-// _workspace-utilities.scss uses under body.theme-workspace, for every theme but
-// the workspace one. Keep it in sync with the classes the tiles use: one ws-*
-// mixin per workspace class in adhoc-kpi-tiles.component.html (.kpi-card*,
-// .status-chip*, .helper-text).
-body:not(.theme-workspace) .adhoc-kpis {
-  @include ws.ws-kpi-cards;
-  @include ws.ws-status-chips;
-
-  .helper-text {
-    @include ws.ws-helper-text;
   }
 }
