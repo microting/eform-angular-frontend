@@ -11,9 +11,9 @@ using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities;
 /// </summary>
 public static class ThemeVariants
 {
-    public const string Workspace = "workspace";
+    public static string Workspace => "workspace";
 
-    public const string ConfigurationKey = "AppearanceSettings:ThemeVariant";
+    public static string ConfigurationKey => "AppearanceSettings:ThemeVariant";
 
     /// <summary>Idempotent startup step: makes the stored tenant setting exist and say "workspace".</summary>
     public static void EnsureStoredWorkspace(BaseDbContext dbContext)

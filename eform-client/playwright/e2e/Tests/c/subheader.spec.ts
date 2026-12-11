@@ -26,6 +26,8 @@ test.describe('Subheader test', () => {
   });
 
   test('element must be moved from templates to list', async () => {
+    // Count only once the menu has rendered; an early count reads 0.
+    await navigationMenuPage.menuItems().first().waitFor({ state: 'visible', timeout: 40000 });
     const count = await navigationMenuPage.menuItems().count();
     await navigationMenuPage.collapseTemplates(0);
     await navigationMenuPage.createMenuItemFromTemplate(0);
