@@ -20,9 +20,11 @@ SOFTWARE.
 
 namespace eFormAPI.Web.Infrastructure.Models.Cms;
 
+using Settings.Admin;
+
 public class CmsPublicConfigModel
 {
     public bool IsCmsEnabled { get; set; }
     public bool IsMenuSticky { get; set; }
-    public string ThemeVariant { get; set; } = "eform";
+    public string ThemeVariant { get; set; } = ThemeVariants.Workspace;
 }

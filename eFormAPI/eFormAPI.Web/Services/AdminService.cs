@@ -40,6 +40,7 @@ using System.Threading.Tasks;
 using Abstractions;
 using Hosting.Helpers.DbOptions;
 using Hosting.Security;
+using Infrastructure.Models.Settings.Admin;
 using Infrastructure.Models.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -116,7 +117,6 @@ public class AdminService(
                         x.user.TimeZone,
                         x.user.Formats,
                         x.user.DarkTheme,
-                        x.user.ThemeVariant,
                         x.user.ArchiveModel,
                         x.user.ArchiveManufacturer,
                         x.user.ArchiveOsVersion,
@@ -151,7 +151,7 @@ public class AdminService(
                 Email = x.Email,
                 EmailConfirmed = x.EmailConfirmed,
                 DarkTheme = x.DarkTheme,
-                ThemeVariant = x.ThemeVariant,
+                ThemeVariant = ThemeVariants.Workspace,
                 Language = x.Locale,
                 TimeZone = x.TimeZone,
                 Formats = x.Formats,

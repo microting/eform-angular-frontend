@@ -49,6 +49,7 @@ using Hosting.Helpers.DbOptions;
 using Hosting.Security;
 using Infrastructure.Models.ExternalLinks;
 using Infrastructure.Models.Settings;
+using Infrastructure.Models.Settings.Admin;
 using Infrastructure.Models.Settings.User;
 using Infrastructure.Models.Users;
 using Mailing.EmailService;
@@ -143,7 +144,7 @@ public class AccountService(
             LanguageId = languageId,
             DarkTheme = user.DarkTheme,
             ThemeMode = NormalizeThemeMode(user.ThemeMode) ?? "system",
-            ThemeVariant = string.IsNullOrEmpty(user.ThemeVariant) ? "eform" : user.ThemeVariant,
+            ThemeVariant = ThemeVariants.Workspace,
             Formats = string.IsNullOrEmpty(user.Formats) ? "de-DE" : user.Formats,
             TimeZone = string.IsNullOrEmpty(user.TimeZone) ? "Europe/Copenhagen" : user.TimeZone,
             LoginRedirectUrl = loginRedirectUrl,
@@ -200,10 +201,8 @@ public class AccountService(
                 user.DarkTheme = postedMode == "dark";
             }
         }
-        if (!string.IsNullOrEmpty(model.ThemeVariant))
-        {
-            user.ThemeVariant = model.ThemeVariant;
-        }
+        // The posted ThemeVariant is ignored: workspace is the only theme (see ThemeVariants).
+        user.ThemeVariant = ThemeVariants.Workspace;
         var updateResult = await userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)
         {

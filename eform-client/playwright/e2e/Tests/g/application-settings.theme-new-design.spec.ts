@@ -4,26 +4,17 @@ import { MyEformsPage } from '../../Page objects/MyEforms.page';
 import { DeviceUsersPage } from '../../Page objects/DeviceUsers.page';
 import { generateRandmString } from '../../helper-functions';
 
-// Regression test for the "eForm new design" restyle of the `workspace` theme
-// variant (UI label formerly "Google Workspace").
-//
-// The persisted theme setting is shared with every other spec in the shard, so it
-// is never changed here: the seeded default (eform) is loaded and the body class is
-// flipped client-side, which is exactly what AppComponent.applyThemeVariant()
-// would produce for a persisted `workspace` variant.
+// Regression test for "eForm new design" (the `workspace` theme), the only theme
+// since "eForm classic" was removed: the app must load with theme-workspace on its
+// own, with no client-side switch, and admin settings must offer no theme choice.
 
 const firstName = generateRandmString(8);
 const lastName = generateRandmString(8);
 const siteName = `${firstName} ${lastName}`;
 
-async function applyNewDesignTheme(page: Page) {
-  await page.evaluate(() => {
-    const body = document.body;
-    body.classList.remove('theme-eform', 'theme-dark');
-    body.classList.add('theme-workspace', 'theme-light');
-  });
+async function expectWorkspaceTheme(page: Page) {
   await expect(page.locator('body')).toHaveClass(/\btheme-workspace\b/);
-  await expect(page.locator('body')).toHaveClass(/\btheme-light\b/);
+  await expect(page.locator('body')).not.toHaveClass(/\btheme-eform\b/);
 }
 
 const UI_TIMEOUT = 15_000;
@@ -48,14 +39,13 @@ function layoutOffsets(page: Page) {
   });
 }
 
-// #8102, both themes: no line under the top bar, no separate sub-header bar,
+// #8102: no line under the top bar, no separate sub-header bar,
 // and the page starts right under the top bar, in line with the burger glyph.
 // The left edge is compared as an offset — content from the content area's
 // left edge vs the burger icon from the top bar's — which holds with the side
 // drawer open (content area starts at the drawer edge) and closed, so the
 // shared page's drawer state is never touched.
-// Polled so a layout still settling after the theme switch is waited out
-// rather than read once.
+// Polled so a layout still settling is waited out rather than read once.
 async function expectInLineWithBurger(page: Page, content: Locator[]) {
   for (const locator of content) {
     await expect
@@ -233,36 +223,15 @@ test.describe.serial('Theme "eForm new design" (workspace variant)', () => {
     test.skip(!page || page.isClosed(), 'Shared page closed by earlier failure');
   });
 
-  test('eForm Classic theme keeps grid headers in their original case', async () => {
-    await expect(page.locator('body')).toHaveClass(/\btheme-eform\b/);
-    await expect(firstHeaderCell()).toBeVisible();
-    await expect(firstHeaderCell()).not.toHaveCSS('text-transform', 'uppercase');
-  });
-
-  test('eForm Classic theme starts the page flush under the top bar, in line with the burger', async () => {
-    await expect(page.locator('body')).toHaveClass(/\btheme-eform\b/);
-    const subHeader = page.locator('app-sites .eform-sub-header');
-    await expectPageFlushUnderTopBar(page, subHeader, [subHeader.locator('h2'), grid()]);
-  });
-
-  test('eForm Classic theme lines plugin page roots up with the burger', async () => {
-    await expect(page.locator('body')).toHaveClass(/\btheme-eform\b/);
-    await expectPluginPageRootsInLineWithBurger();
-  });
-
-  test('eForm Classic theme keeps the content card flush around full-bleed views', async () => {
-    const contentCard = page.locator('.content-card').first();
-    // Stand-in for the backend-configuration calendar's root.
-    await withContentCardFixture('<div class="calendar-shell"></div>', async () => {
-      await expect(contentCard).toHaveCSS('padding-left', '0px');
-      await expect(contentCard).toHaveCSS('padding-right', '0px');
-    });
-    // 20px top-bar padding + 2px burger inset around its 24px icon (28px button).
-    await expect(contentCard).toHaveCSS('padding-left', '22px');
+  test('the app loads the workspace theme by itself', async () => {
+    // No client-side switch: the stored setting, whatever it was, reads as workspace.
+    await expectWorkspaceTheme(page);
+    // The colour-scheme assertions below are light-mode values.
+    await page.evaluate(() => document.body.classList.replace('theme-dark', 'theme-light'));
+    await expect(page.locator('body')).toHaveClass(/\btheme-light\b/);
   });
 
   test('new design uses Nunito Sans as the body font', async () => {
-    await applyNewDesignTheme(page);
     await expect(page.locator('body')).toHaveCSS('font-family', /^["']?Nunito Sans\b/);
   });
 
@@ -470,10 +439,11 @@ test.describe.serial('Theme "eForm new design" (workspace variant)', () => {
     }
   });
 
-  test('admin settings theme picker shows the renamed "eForm new design" option', async () => {
+  test('admin settings offers no theme choice and the app stays on workspace', async () => {
     await myEformsPage.Navbar.goToApplicationSettings();
-    const labels = page.locator('.theme-option-label');
-    await expect(labels.filter({ hasText: /^\s*eForm new design\s*$/ })).toBeVisible({ timeout: 40000 });
-    await expect(labels.filter({ hasText: 'Google Workspace' })).toHaveCount(0);
+    await expect(page.locator('#applicationSettingsSaveBtn')).toBeVisible({ timeout: 40000 });
+    await expect(page.locator('input[name="themeVariant"]')).toHaveCount(0);
+    await expect(page.locator('.theme-option')).toHaveCount(0);
+    await expectWorkspaceTheme(page);
   });
 });
