@@ -1,7 +1,8 @@
 export interface CmsPublicConfigModel {
   isCmsEnabled: boolean;
   isMenuSticky: boolean;
-  themeVariant?: 'eform' | 'workspace';
+  /** Always 'workspace' (the only theme); kept for API compatibility. */
+  themeVariant?: 'workspace';
 }
 
 export interface CmsMenuItemModel {

@@ -20,6 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>
     // Paints the saved appearance before Angular boots. Always leaves exactly one of theme-light / theme-dark on <body>.
+    // The theme itself is fixed: <body> carries theme-workspace statically (eForm classic was removed).
     (function () {
       var mode = 'system';
       try {
@@ -64,7 +65,7 @@
     })();
   </script>
 </head>
-<body class="mat-typography mat-app-background">
+<body class="mat-typography mat-app-background theme-workspace">
   <app-root>
   </app-root>
 </body>

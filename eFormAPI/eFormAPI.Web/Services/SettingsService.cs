@@ -447,9 +447,7 @@ public class SettingsService(
                 },
                 SiteLink = await core.GetSdkSetting(Settings.httpServerAddress),
                 AssemblyVersion = Assembly.GetExecutingAssembly().GetName().Version.ToString(),
-                ThemeVariant = string.IsNullOrEmpty(appearanceSettings.Value.ThemeVariant)
-                    ? "eform"
-                    : appearanceSettings.Value.ThemeVariant
+                ThemeVariant = ThemeVariants.Workspace
             };
             return new OperationDataResult<AdminSettingsModel>(true, model);
         }
@@ -511,13 +509,11 @@ public class SettingsService(
                 await core.SetSdkSetting(Settings.httpServerAddress, adminSettingsModel.SiteLink);
             }
 
-            if (!string.IsNullOrEmpty(adminSettingsModel.ThemeVariant))
+            // The posted ThemeVariant is ignored: workspace is the only theme (see ThemeVariants).
+            await appearanceSettings.UpdateDb(option =>
             {
-                await appearanceSettings.UpdateDb(option =>
-                {
-                    option.ThemeVariant = adminSettingsModel.ThemeVariant;
-                }, dbContext);
-            }
+                option.ThemeVariant = ThemeVariants.Workspace;
+            }, dbContext);
 
             // if (adminSettingsModel.SwiftSettingsModel != null)
             // {
