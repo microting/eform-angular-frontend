@@ -8,7 +8,7 @@ import { AuthStateService } from 'src/app/common/store';
 import { PermissionGuard } from './permission.guard';
 import { AdminGuard } from './admin.guard';
 
-type StoreValues = { claims?: Record<string, string>; isAuth?: boolean; isAdmin?: boolean };
+type StoreValues = { claims?: Record<string, unknown>; isAuth?: boolean; isAdmin?: boolean };
 type Guard = { canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): Observable<boolean | UrlTree> };
 
 /** Configures the two guards on a store answering the selectors they read; returns the logout spy. */
@@ -46,9 +46,30 @@ describe('PermissionGuard', () => {
     expect(await run(TestBed.inject(PermissionGuard), { requiredPermission: 'my_plugin_access', redirectTo: '/' })).toBe(true);
   });
 
-  it('cancels the navigation for a user without the claim when no redirectTo is set (unchanged behaviour)', async () => {
-    setup({ claims: {} });
+  it('cancels the navigation when the claim is refused and no redirectTo is set', async () => {
+    setup({ claims: { myPluginAccess: 'False' } });
     expect(await run(TestBed.inject(PermissionGuard), { requiredPermission: 'my_plugin_access' })).toBe(false);
+  });
+
+  // Through the real router: what it does with the guard's answer is what matters here.
+  it.each([
+    ['opens the page when the claim is missing and no redirectTo is set', {}, undefined, '/page'],
+    ['opens the page when the claim is granted', { myPluginAccess: 'True' }, undefined, '/page'],
+    ['opens the page when the claim is null', { myPluginAccess: null }, undefined, '/page'],
+    ['opens the page when the claim is empty', { myPluginAccess: '' }, undefined, '/page'],
+    ['stays away from the page when the claim is refused', { myPluginAccess: 'False' }, undefined, '/'],
+    ['stays away from the page when the claim is false', { myPluginAccess: false }, undefined, '/'],
+    ['goes to redirectTo when the claim is missing', {}, '/elsewhere', '/elsewhere'],
+    ['goes to redirectTo when the claim is refused', { myPluginAccess: 'False' }, '/elsewhere', '/elsewhere'],
+  ])('%s', async (_name, claims: Record<string, unknown>, redirectTo: string | undefined, expectedUrl: string) => {
+    setup({ claims });
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'page', canActivate: [PermissionGuard], data: { requiredPermission: 'my_plugin_access', redirectTo }, children: [] },
+      { path: 'elsewhere', children: [] },
+    ]);
+    await router.navigateByUrl('/page');
+    expect(router.url).toBe(expectedUrl);
   });
 
   it('sends a user without the claim to data.redirectTo', async () => {
