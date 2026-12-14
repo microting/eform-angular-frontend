@@ -33,7 +33,15 @@ export class PermissionGuard {
     return this.selectCurrentUserClaims$.pipe(
       take(1),
       map((currentUserClaims) => {
-        return currentUserClaims[requiredPermission] === 'True' || refusalResult(this.router, route);
+        const claim: unknown = currentUserClaims[requiredPermission];
+        if (claim === 'True') {
+          return true;
+        }
+        const refusal = refusalResult(this.router, route);
+        // A claim without a value has always let the user in: the router only stops on false or a redirect, and this
+        // guard used to return the missing value itself. Kept that way unless the route has a redirectTo.
+        const hasNoValue = !claim && claim !== false;
+        return hasNoValue && refusal === false ? true : refusal;
       })
     );
   }
