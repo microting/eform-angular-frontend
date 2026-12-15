@@ -203,14 +203,13 @@
 // outline plus a powder tint, held for 70% of the run, then faded out.
 //
 // The tint is painted with `background-image`, not the task tracker's inset
-// `box-shadow`, because theme-workspace forces `box-shadow: none !important`
-// on right-pinned cells and both themes force `background-color` on pinned
-// cells — an !important declaration beats animated values, so either would
+// `box-shadow`, because theme-workspace forces both `box-shadow: none !important`
+// on right-pinned cells and `background-color` on pinned cells — an !important declaration beats animated values, so either would
 // leave the actions column unhighlighted. Nothing sets `background-image` or
 // `outline` on table cells with !important, so this reaches pinned cells too.
 // The colour runs through a registered custom property so it interpolates;
-// `--surface-powder` is theme- and mode-aware (#b3d3ea in theme-eform light,
-// which is the task tracker's exact tint; darker blues in both dark modes).
+// `--surface-powder` is mode-aware (lighter blue in light mode, darker
+// blue in dark mode).
 // Keyframes name is distinct from the component-scoped `highlightFade` copies.
 @property --highlight-row-tint {
   syntax: '<color>';

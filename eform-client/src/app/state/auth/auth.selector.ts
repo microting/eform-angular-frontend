@@ -35,8 +35,6 @@ export const selectIsDarkMode
   = createSelector(selectAuthUser, (state) => state.darkTheme);
 export const selectThemeMode
   = createSelector(selectAuthUser, (state) => deriveThemeMode(state));
-export const selectThemeVariant
-  = createSelector(selectAuthUser, (state) => state.themeVariant || 'eform');
 export const selectCurrentUserLocale
   = createSelector(selectAuthUser, (state) => state.locale);
 export const selectCurrentUserLanguageId

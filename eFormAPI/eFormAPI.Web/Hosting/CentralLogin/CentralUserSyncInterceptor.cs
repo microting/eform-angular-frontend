@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 
 namespace eFormAPI.Web.Hosting.CentralLogin;
 
@@ -246,7 +247,7 @@ public sealed class CentralUserSyncInterceptor(
             return outcome != CentralSyncOutcome.Unreachable;
         }
 
-        if (!IsEligible(user) || await userManager.IsDelegatedPrincipalAsync(user))
+        if (!IsEligible(user, identityMode.CurrentValue) || await userManager.IsDelegatedPrincipalAsync(user))
         {
             return true;
         }
@@ -301,10 +302,18 @@ public sealed class CentralUserSyncInterceptor(
         property.IsModified = false;
     }
 
-    private bool IsEligible(EformUser user)
+    /// <summary>Active and <see cref="HasCentralIdentity"/>: the users that get a central account on save.</summary>
+    private static bool IsEligible(EformUser user, IdentityModeOptions options)
+        => user.IsActive && HasCentralIdentity(user, options);
+
+    /// <summary>
+    /// The user could have a central account whether or not it is active: not user Id 1 (the installation's
+    /// own first admin; mirrors to it are refused), has an e-mail or phone, and is not a placeholder, staff
+    /// address or the service account. Delegated principals are a separate check (they need the user manager).
+    /// </summary>
+    public static bool HasCentralIdentity(EformUser user, IdentityModeOptions options)
     {
-        // Id 1 is the installation's own first admin: it never gets a central account (mirrors to it are refused).
-        if (user.Id <= 1 || !user.IsActive)
+        if (user.Id <= 1)
         {
             return false;
         }
@@ -314,7 +323,6 @@ public sealed class CentralUserSyncInterceptor(
             return false;
         }
 
-        var options = identityMode.CurrentValue;
         if (IsPlaceholder(user.Email) || IsPlaceholder(user.UserName) || IsStaff(user.Email, options.StaffEmailDomains))
         {
             return false;
@@ -349,7 +357,8 @@ public sealed class CentralUserSyncInterceptor(
     private static CentralCreateAccountPayload CreateAccountPayload(EformUser user) => new()
     {
         TenantUserId = user.Id,
-        Email = user.Email,
+        // A phone-only user has no e-mail: the synthetic address never leaves the tenant.
+        Email = PhoneOnlyLogin.IsSynthetic(user.Email) ? null : user.Email,
         UserName = user.UserName ?? "",
         PhoneNumber = user.PhoneNumber,
         PasswordHash = user.PasswordHash,

@@ -1,0 +1,100 @@
+// Login provider buttons and logo marks (Profile settings → Login-metoder). A deliberate exception to the house
+// palette: colours and fonts follow each provider's own sign-in button guidelines, same values as the portal's.
+
+@use 'sass:map';
+
+$provider-brands: (
+  google: (bg: #ffffff, hover: #f8f9fa, border: #747775, text: #1f1f1f, font: (Roboto, Arial, sans-serif), weight: 500),
+  microsoft: (bg: #ffffff, hover: #f3f3f3, border: #8c8c8c, text: #5e5e5e, font: ('Segoe UI', -apple-system, Arial, sans-serif), weight: 600),
+  facebook: (bg: #1877f2, hover: #166fe5, border: #1877f2, text: #ffffff, font: (Helvetica, Arial, sans-serif), weight: 600),
+  apple: (bg: #000000, hover: #1f1f1f, border: #000000, text: #ffffff, font: (-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif), weight: 500),
+);
+
+// The logo's box (the portal's app-central-provider-logo host).
+.central-provider-logo-slot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.central-provider-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+  // One 21px logo slot, so every label starts at the same x.
+  .central-provider-logo-slot {
+    width: 21px;
+  }
+
+  > span:not(.central-provider-logo-slot) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+  }
+
+  @each $provider, $brand in $provider-brands {
+    $bg: map.get($brand, bg);
+    $hover: map.get($brand, hover);
+    &--#{$provider} {
+      background: $bg;
+      border-color: map.get($brand, border);
+      color: map.get($brand, text);
+      font-family: map.get($brand, font);
+      font-weight: map.get($brand, weight);
+
+      &:hover {
+        background: $hover;
+        color: map.get($brand, text);
+        text-decoration: none;
+        // A border in the background colour (Facebook, Apple) follows it.
+        @if map.get($brand, border) == $bg {
+          border-color: $hover;
+        }
+      }
+    }
+  }
+
+  // Google's guideline: 14px label and an elevation shadow on hover.
+  &--google {
+    font-size: 14px;
+
+    &:hover {
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+    }
+  }
+}
+
+// The small logo mark heading a provider row; Apple follows the text colour (dark mode), Facebook is blue.
+.central-provider-mark {
+  width: 24px;
+  height: 24px;
+
+  &--apple {
+    color: var(--md-on-surface);
+  }
+
+  &--facebook {
+    color: map.get($provider-brands, facebook, bg);
+  }
+}

@@ -25,7 +25,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Abstractions;
-using Hosting.Helpers.DbOptions;
 using Infrastructure.Models.Cms;
 using Infrastructure.Models.Settings.Admin;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +35,6 @@ using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 
 public class CmsService(
     ILogger<CmsService> logger,
-    IDbOptions<AppearanceSettings> appearanceSettings,
     BaseDbContext dbContext) : ICmsService
 {
     // ── Pages ────────────────────────────────────────────────────────────────
@@ -355,9 +353,7 @@ public class CmsService(
             {
                 IsCmsEnabled = settings?.IsCmsEnabled ?? false,
                 IsMenuSticky = settings?.IsMenuSticky ?? false,
-                ThemeVariant = string.IsNullOrEmpty(appearanceSettings.Value.ThemeVariant)
-                    ? "eform"
-                    : appearanceSettings.Value.ThemeVariant
+                ThemeVariant = ThemeVariants.Workspace
             });
         }
         catch (Exception ex)

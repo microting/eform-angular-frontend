@@ -13,7 +13,7 @@ const seedMode = (mode: 'light' | 'dark') => ({
     token: { accessToken: '', expiresIn: null, tokenType: '', role: '' },
     currentUser: {
       firstName: '', lastName: '', id: 0, userName: '', locale: 'da', languageId: 0,
-      darkTheme: mode === 'dark', themeMode: mode, themeVariant: 'eform', loginRedirectUrl: '',
+      darkTheme: mode === 'dark', themeMode: mode, loginRedirectUrl: '',
       isFirstUser: false, avatarUrl: '', claims: {},
     },
     connectionString: { isConnectionStringExist: false, count: 0 },
@@ -38,6 +38,25 @@ test.describe('Pre-boot theme paint', () => {
     const cls = await bodyClassAtDomContentLoaded(page);
     expect(cls).toContain('theme-dark');
     expect(cls).not.toContain('theme-light');
+  });
+
+  test('first paint carries theme-workspace, never theme-eform, even with a legacy eform variant stored', async ({ page }) => {
+    const seed = seedMode('light');
+    // Blob written by a client from before eForm classic was removed.
+    (seed.auth.currentUser as any).themeVariant = 'eform';
+    await page.addInitScript((s) => {
+      localStorage.setItem('theme-mode', s.mode);
+      localStorage.setItem('auth', JSON.stringify(s.auth));
+    }, seed);
+    const configResponse = page.waitForResponse((r) => r.url().includes('api/cms/public/config'));
+    const cls = await bodyClassAtDomContentLoaded(page);
+    expect(cls).toContain('theme-workspace');
+    expect(cls).not.toContain('theme-eform');
+    // Still workspace once the app has booted and the CMS config (which used to carry the variant) arrived.
+    const config = await (await configResponse).json();
+    expect(config.model.themeVariant).toBe('workspace');
+    await expect(page.locator('body')).toHaveClass(/\btheme-workspace\b/);
+    await expect(page.locator('body')).not.toHaveClass(/\btheme-eform\b/);
   });
 
   test('stored light with a dark OS paints theme-light', async ({ page }) => {

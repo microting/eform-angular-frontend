@@ -253,22 +253,13 @@ public class Program
                     scope.ServiceProvider.GetRequiredService<IOptions<ConnectionStrings>>();
                 if (connectionStrings.Value.DefaultConnection != "...")
                 {
-                    const string key = "AppearanceSettings:ThemeVariant";
-                    if (!dbContext.ConfigurationValues.Any(x => x.Id == key))
-                    {
-                        dbContext.ConfigurationValues.Add(new Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.EformConfigurationValue
-                        {
-                            Id = key,
-                            Value = "eform"
-                        });
-                        dbContext.SaveChanges();
-                    }
+                    ThemeVariants.EnsureStoredWorkspace(dbContext);
                 }
             }
             catch (Exception e)
             {
                 var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-                logger.LogError(e, "Error while seeding AppearanceSettings:ThemeVariant");
+                logger.LogError(e, "Error while normalising {Key} to workspace", ThemeVariants.ConfigurationKey);
             }
         }
     }

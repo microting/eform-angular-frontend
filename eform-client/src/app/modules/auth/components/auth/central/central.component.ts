@@ -7,7 +7,7 @@ import {AuthStateService} from 'src/app/common/store';
 import {logout} from 'src/app/state/auth/auth.actions';
 import {takeDelegatedAssertion} from '../../../delegated-assertion';
 import {readAssertionState} from '../../../delegated-state';
-import {takeCentralState} from '../../../central-state';
+import {markCentralLoginOrigin, takeCentralState} from '../../../central-state';
 
 /**
  * Landing route for a user coming back from the my.microting.com login page (spec 8.7):
@@ -46,6 +46,8 @@ export class CentralComponent implements OnInit {
           // Clear rather than merge, and only after success: see DelegatedComponent.
           this.store.dispatch(logout());
           this.authStateService.completeLogin(response);
+          // After completeLogin, which clears the mark for every other kind of login.
+          markCentralLoginOrigin();
         } else {
           this.refused = true;
         }

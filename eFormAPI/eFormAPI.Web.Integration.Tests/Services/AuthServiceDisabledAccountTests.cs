@@ -79,8 +79,10 @@ namespace eFormAPI.Web.Integration.Tests.Services
                 Substitute.For<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
                 Substitute.For<IUserClaimsPrincipalFactory<EformUser>>(),
                 null, null, null, null);
+            // A real hasher: an unknown username is answered after a dummy verification (#8259).
             _userManager = Substitute.For<UserManager<EformUser>>(
-                Substitute.For<IUserStore<EformUser>>(), null, null, null, null, null, null, null, null);
+                Substitute.For<IUserStore<EformUser>>(), null, new PasswordHasher<EformUser>(), null, null, null,
+                null, null, null);
 
             // The substitute echoes the key back, so an assertion naming the key proves the
             // localised resource is used rather than a hard-coded literal.

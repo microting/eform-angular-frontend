@@ -488,9 +488,8 @@ body.theme-workspace {
   // ---------------------------------------------------------------------------
   // 3d. Page gutter
   // ---------------------------------------------------------------------------
-  // The page gutter, the flat sub-header and the full-bleed exceptions are
-  // shared with eForm Classic: _page-gutter.scss. This theme only adds the
-  // 24px bottom padding. border-box (set there) keeps it inside the card's
+  // The page gutter, the flat sub-header and the full-bleed exceptions live in
+  // _page-gutter.scss. This section only adds the 24px bottom padding. border-box (set there) keeps it inside the card's
   // `min-height: calc(100% - 2 * margin)` (full-layout.component.scss).
   // ---------------------------------------------------------------------------
 

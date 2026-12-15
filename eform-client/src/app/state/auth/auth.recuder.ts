@@ -7,7 +7,6 @@ import {
   loadAuthSuccess, logout,
   refreshToken,
   updateCurrentUserLocaleAndDarkTheme, updateDarkTheme, updateSideMenuOpened, updateThemeMode,
-  updateThemeVariant,
   updateUserInfo, updateUserLocale
 } from './';
 import {ThemeMode} from 'src/app/common/services/theme-mode.service';
@@ -24,7 +23,6 @@ export interface AuthCurrentUser {
   languageId?: number;
   darkTheme?: boolean;
   themeMode?: ThemeMode;
-  themeVariant?: string;
   loginRedirectUrl?: string;
   claims?: UserClaimsModel;
   isFirstUser: boolean,
@@ -66,7 +64,6 @@ export const authInitialState: AuthState = {
     languageId: 0,
     darkTheme: false,
     themeMode: 'system',
-    themeVariant: 'eform',
     loginRedirectUrl: '',
     isFirstUser: false,
     avatarUrl: '',
@@ -165,7 +162,6 @@ const _authReducer = createReducer(
       ...state.currentUser,
       darkTheme: payload.userSettings.model.darkTheme,
       themeMode: payload.userSettings.model.themeMode as ThemeMode,
-      themeVariant: payload.userSettings.model.themeVariant || 'eform',
       locale: payload.userSettings.model.locale,
       loginRedirectUrl: payload.userSettings.model.loginRedirectUrl || '',
       claims: payload.userClaims,
@@ -222,13 +218,6 @@ const _authReducer = createReducer(
     currentUser: {
       ...state.currentUser,
       themeMode: payload
-    }
-  })),
-  on(updateThemeVariant, (state, {payload}) => ({
-    ...state,
-    currentUser: {
-      ...state.currentUser,
-      themeVariant: payload
     }
   })),
 );

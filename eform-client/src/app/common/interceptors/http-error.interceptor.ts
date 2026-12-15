@@ -19,6 +19,7 @@ import {AuthStateService} from 'src/app/common/store';
 import { Injectable, inject } from '@angular/core';
 import {AuthMethods, LoaderService} from 'src/app/common/services';
 import {SKIP_LOADER} from './loader-interceptor.service';
+import {BACKGROUND_CHECK} from './background-check.token';
 import {AuthResponseModel, OperationDataResult} from 'src/app/common/models';
 import * as Sentry from '@sentry/angular';
 import {TranslateService} from '@ngx-translate/core';
@@ -94,6 +95,11 @@ export class HttpErrorInterceptor implements HttpInterceptor {
         // A delegated or central sign-in assertion is single-use: a failure must reach the
         // landing page untouched - no logout, no refresh, no automatic retry.
         if (isAssertionSignInUrl(request.url)) {
+          return throwError(() => error);
+        }
+        // A background check (BACKGROUND_CHECK) is only a question: its failure must never log out, refresh the
+        // token or retry; the caller decides what an error means.
+        if (request.context.get(BACKGROUND_CHECK)) {
           return throwError(() => error);
         }
         // The login brake: tell the user how long to wait. Never replay the request (each replay would be

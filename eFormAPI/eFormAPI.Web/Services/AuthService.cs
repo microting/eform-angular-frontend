@@ -29,6 +29,7 @@ namespace eFormAPI.Web.Services;
 using Cache.AuthCache;
 using Infrastructure.Models.Auth;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
@@ -71,10 +72,19 @@ public class AuthService(
         if (string.IsNullOrEmpty(model.Username) || string.IsNullOrEmpty(model.Password))
             return new OperationDataResult<EformAuthorizeResult>(false, "Empty username or password");
 
-        var user = await userService.GetByUsernameAsync(model.Username);
+        // A typed synthetic address (#8274) skips GetByUsernameAsync: its e-mail fallback would rename
+        // the phone-only user's login to that address before any password check. Nobody signs in with it.
+        var user = (PhoneOnlyLogin.IsSynthetic(model.Username)
+                       ? null
+                       : await userService.GetByUsernameAsync(model.Username))
+                   ?? await FindByPhoneLoginAsync(model.Username);
 
-        if (user == null)
+        // A locked account is refused by the sign-in manager before any hash is computed, so
+        // it pays the dummy hash here like an unknown one; skipping the check changes no
+        // lockout count, since a locked account is never counted (#8259).
+        if (user == null || await userManager.IsLockedOutAsync(user))
         {
+            VerifyAgainstDummyHash(model.Password);
             return InvalidCredentialsResult<EformAuthorizeResult>();
         }
 
@@ -99,7 +109,9 @@ public class AuthService(
         // Confirmed email check
         if (!user.EmailConfirmed)
         {
-            return new OperationDataResult<EformAuthorizeResult>(false, $"Email {user.Email} not confirmed");
+            // A phone-only user's synthetic address is never shown; its login (the number) is.
+            var shownLogin = PhoneOnlyLogin.IsSynthetic(user.Email) ? user.UserName : user.Email;
+            return new OperationDataResult<EformAuthorizeResult>(false, $"Email {shownLogin} not confirmed");
         }
 
         // TwoFactor check
@@ -418,12 +430,15 @@ public class AuthService(
     public async Task<OperationDataResult<GoogleAuthenticatorModel>> GetGoogleAuthenticator(LoginModel loginModel)
     {
         // try to sign in with user credentials
-        var user = await userManager.FindByNameAsync(loginModel.Username);
+        var user = await userManager.FindByNameAsync(loginModel.Username)
+                   ?? await FindByPhoneLoginAsync(loginModel.Username);
 
         // This endpoint is anonymous and confirms a username/password pair, so a disabled
         // account has to be refused here too, or it stays a working credential oracle.
-        if (user == null)
+        // Locked accounts pay the dummy hash like unknown ones; see AuthenticateUser (#8259).
+        if (user == null || await userManager.IsLockedOutAsync(user))
         {
+            VerifyAgainstDummyHash(loginModel.Password);
             return InvalidCredentialsResult<GoogleAuthenticatorModel>();
         }
 
@@ -469,6 +484,27 @@ public class AuthService(
         return new OperationDataResult<GoogleAuthenticatorModel>(true, model);
     }
 
+#nullable enable
+    /// <summary>
+    /// The login of a phone-only user (#8274): <c>UserName</c> is its E.164 number, so a number
+    /// typed another way (<c>20 00 00 01</c>, <c>0045...</c>) is looked up by its E.164 form.
+    /// Callers use it only after the normal lookup found nobody, so a user whose UserName is
+    /// the typed text always wins; an e-mail is not a number, so it is never looked up here. It
+    /// avoids <c>UserService.GetByUsernameAsync</c>, whose e-mail fallback renames the user.
+    /// An unknown number returns null and pays the dummy hash like any unknown username.
+    /// </summary>
+    private async Task<EformUser?> FindByPhoneLoginAsync(string? username)
+    {
+        var e164 = PhoneOnlyLogin.ToE164(username);
+        if (e164 == null || e164 == username)
+        {
+            return null;
+        }
+
+        return await userManager.FindByNameAsync(e164);
+    }
+#nullable restore
+
     /// <summary>
     /// The single answer every credential failure gives: account unknown, password wrong,
     /// account disabled, or locked out. Telling them apart is what turns a login box into a
@@ -481,5 +517,23 @@ public class AuthService(
     /// </summary>
     private OperationDataResult<T> InvalidCredentialsResult<T>() =>
         new(false, localizationService.GetString("UserNameOrPasswordIncorrect"));
+
+    // One dummy hash per hasher type, made once per process. Keyed by type rather than held
+    // in a single Lazy so a hash made by one hasher is never verified by a different one.
+    private static readonly ConcurrentDictionary<Type, string> DummyHashes = new();
+
+    /// <summary>
+    /// The password work an unknown username costs: one verification by the same hasher, of
+    /// the presented password against a hash nobody can match. Without it an unknown name is
+    /// refused at once while an existing one pays for a full hash, and response time alone
+    /// tells which usernames exist (#8259). The result is ignored; the caller refuses anyway.
+    /// </summary>
+    private void VerifyAgainstDummyHash(string password)
+    {
+        var hasher = userManager.PasswordHasher;
+        var dummyHash = DummyHashes.GetOrAdd(hasher.GetType(),
+            _ => hasher.HashPassword(null, Guid.NewGuid().ToString("N")));
+        hasher.VerifyHashedPassword(null, dummyHash, password ?? string.Empty);
+    }
 
 }

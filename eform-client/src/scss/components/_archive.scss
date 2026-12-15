@@ -4,9 +4,9 @@
 // Folder tree | document table. An open document (`.archive-workspace--viewing`)
 // covers both: the rail and the table stay in the DOM but are hidden, and the
 // large document view (`.archive-view`: preview left, fields right) takes the
-// whole width. Below 860 px the view stacks preview over fields. Tokens only — every token used here exists
-// in both _workspace.scss and _eform.scss, so the page works in both themes and
-// both modes without a theme-scoped copy. Reused, not redefined here: `.table`,
+// whole width. Below 860 px the view stacks preview over fields. Tokens only — every
+// token used here exists in _workspace.scss, so the page works in both modes without a
+// mode-scoped copy. Reused, not redefined here: `.table`,
 // `.chip`/`.chip-selected`, `.tag`, `.ejendom-chip(s)`, `.status-chip--*`,
 // `.helper-text`, `tr.row-highlight-flash`.
 // =============================================================================

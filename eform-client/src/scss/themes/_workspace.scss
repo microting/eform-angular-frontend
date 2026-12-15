@@ -7,10 +7,7 @@
 //   new_theme/design_handoff_design_system/README.md
 // Applied via body.theme-workspace.{theme-light|theme-dark} selectors.
 //
-// Mirrors the full key set from _eform.scss; every key in $eform-tokens MUST
-// exist here or the theme mixin breaks. New tokens introduced by the design
-// system (md-*, status-aktiv/afventer/inaktiv-*) also exist in _eform.scss
-// with teal-palette equivalents.
+// Every key the theme mixin (_theme-mixin.scss) reads MUST exist here.
 // ---------------------------------------------------------------------------
 
 $workspace-tokens: (

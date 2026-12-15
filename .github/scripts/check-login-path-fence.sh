@@ -40,8 +40,8 @@ FENCED=(
 # Files that must additionally be byte-unchanged: the pure login path needs no edit at
 # all for this feature. Startup.cs and AuthServiceCollectionExtensions.cs are absent
 # here on purpose; they are still grep-fenced above.
+# AuthService.cs unfrozen for #8259 (timing fix); it stays in FENCED, so it may still never mention the link API.
 FROZEN=(
-  "$WEB/Services/AuthService.cs"
   "$WEB/Services/UserService.cs"
   "$WEB/Hosting/Security/ClaimsTransformer.cs"
 )

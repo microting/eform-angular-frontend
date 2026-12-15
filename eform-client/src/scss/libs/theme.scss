@@ -10,7 +10,6 @@
 //@use '../libs/ng-datepicker/ng-datepicker' as ng-datepicker;
 @use '../components/tag' as tag;
 @use '../utilities/colors' as *;
-@use '../themes/eform' as eform;
 @use '../themes/workspace' as workspace;
 @use '../themes/theme-mixin' as themeMixin;
 @include mat.core();
@@ -175,13 +174,6 @@ body {
   position: relative;
   top: -1px;
 }
-// Legacy eform-variant icon-button sizing. The workspace variant overrides
-// this in _workspace-mat-overrides.scss to 42×42 per Design Manual §buttons.
-body.theme-eform .mat-mdc-icon-button {
-  padding: 0 !important;
-  width: 28px !important;
-  height: 28px !important;
-}
 .mat-calendar-previous-button.mdc-icon-button.mat-mdc-icon-button.mat-unthemed.mat-mdc-button-base {
   --mdc-icon-button-state-layer-size: 40px !important;
   width: var(--mdc-icon-button-state-layer-size) !important;
@@ -257,15 +249,6 @@ body.theme-dark {
   --mdc-theme-primary-dark: #{$primary-dark-dark-mode};
   --mdc-theme-on-primary-dark: #{$on-primary-dark};
   --mat-app-background-color: #{$bg-dark}
-}
-
-body.theme-eform {
-  &.theme-light {
-    @include themeMixin.eform-theme(eform.$eform-tokens, 'light');
-  }
-  &.theme-dark {
-    @include themeMixin.eform-theme(eform.$eform-tokens, 'dark');
-  }
 }
 
 body.theme-workspace {

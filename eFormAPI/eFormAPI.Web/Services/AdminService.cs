@@ -22,7 +22,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+using System.Collections.Generic;
 using Microting.eForm.Infrastructure.Constants;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eForm.Infrastructure.Data.Entities;
 using Sentry;
 
@@ -38,6 +40,7 @@ using System.Threading.Tasks;
 using Abstractions;
 using Hosting.Helpers.DbOptions;
 using Hosting.Security;
+using Infrastructure.Models.Settings.Admin;
 using Infrastructure.Models.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +60,36 @@ public class AdminService(
     IEFormCoreService coreHelper)
     : IAdminService
 {
+    /// <summary>A phone-only user's address is a placeholder for the login: the users list never shows it.</summary>
+    public static void BlankSyntheticEmails(IEnumerable<UserInfoViewModel> users)
+    {
+        foreach (var user in users.Where(u => PhoneOnlyLogin.IsSynthetic(u.Email)))
+        {
+            user.Email = "";
+        }
+    }
+
+    /// <summary>The e-mail the Users edit modal shows: blank for a phone-only user's synthetic address.</summary>
+    public static string DisplayEmail(string email) => PhoneOnlyLogin.IsSynthetic(email) ? "" : email;
+
+    /// <summary>
+    /// The login e-mail and user name a Users-modal save writes. The modal shows a phone-only user's
+    /// address as blank, so a blank (or the same synthetic) address back means "unchanged": the
+    /// phone-only login (UserName = E.164, synthetic e-mail) is kept. Any other address is applied as before.
+    /// </summary>
+    public static void ApplyLoginEmail(EformUser user, string incomingEmail)
+    {
+        if (PhoneOnlyLogin.IsSynthetic(user.Email)
+            && (string.IsNullOrWhiteSpace(incomingEmail)
+                || string.Equals(incomingEmail, user.Email, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        user.Email = incomingEmail;
+        user.UserName = incomingEmail;
+    }
+
     public async Task<OperationDataResult<Paged<UserInfoViewModel>>> Index(UserInfoRequest requestModel)
     {
         try
@@ -84,7 +117,6 @@ public class AdminService(
                         x.user.TimeZone,
                         x.user.Formats,
                         x.user.DarkTheme,
-                        x.user.ThemeVariant,
                         x.user.ArchiveModel,
                         x.user.ArchiveManufacturer,
                         x.user.ArchiveOsVersion,
@@ -119,7 +151,7 @@ public class AdminService(
                 Email = x.Email,
                 EmailConfirmed = x.EmailConfirmed,
                 DarkTheme = x.DarkTheme,
-                ThemeVariant = x.ThemeVariant,
+                ThemeVariant = ThemeVariants.Workspace,
                 Language = x.Locale,
                 TimeZone = x.TimeZone,
                 Formats = x.Formats,
@@ -168,6 +200,8 @@ public class AdminService(
                     userInfoViewModel.IsDeviceUser = true;
                 }
             }
+
+            BlankSyntheticEmails(userResult);
 
             return new OperationDataResult<Paged<UserInfoViewModel>>(true, new Paged<UserInfoViewModel>
             {
@@ -323,7 +357,7 @@ public class AdminService(
 
             var result = new UserRegisterModel()
             {
-                Email = user.Email,
+                Email = DisplayEmail(user.Email),
                 Id = user.Id,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
@@ -440,8 +474,7 @@ public class AdminService(
                 }
             }
             user.EmailConfirmed = true;
-            user.Email = userRegisterModel.Email;
-            user.UserName = userRegisterModel.Email;
+            ApplyLoginEmail(user, userRegisterModel.Email);
             user.FirstName = userRegisterModel.FirstName;
             user.LastName = userRegisterModel.LastName;
             if (worker != null)

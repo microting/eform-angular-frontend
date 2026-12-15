@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import {AppSettingsService, AuthService, LocaleService, UserSettingsService} from 'src/app/common/services';
 import {AuthResponseModel, LoginRequestModel, OperationDataResult, UserClaimsModel, UserInfoModel,} from 'src/app/common/models';
-import {BehaviorSubject, catchError, of, switchMap, take, zip} from 'rxjs';
+import {BehaviorSubject, EMPTY, catchError, of, switchMap, take, zip} from 'rxjs';
 import {ThemeMode} from 'src/app/common/services/theme-mode.service';
 import {Router} from '@angular/router';
 import {Locale} from 'date-fns';
@@ -28,6 +28,12 @@ import {snakeToCamel} from 'src/app/common/helpers';
 import {filter, tap} from 'rxjs/operators';
 import {translates} from 'src/assets/i18n/translates';
 import {Platform} from '@angular/cdk/platform';
+import {
+  centralSignedOutUrl,
+  clearCentralLoginOrigin,
+  markCentralLoginOrigin,
+  takeCentralLoginOrigin,
+} from 'src/app/modules/auth/central-state';
 
 @Injectable({providedIn: 'root'})
 export class AuthStateService {
@@ -42,6 +48,7 @@ export class AuthStateService {
   private dateLocale = inject<BehaviorSubject<string | Locale | null>>(MAT_DATE_LOCALE);
 
   private isRefreshing = false;
+  private leavingApp = false;
   // Locale code (LanguageCode), not the Languages DB id: ids are not stable across installs (#8141).
   private currentLocale = 'da';
   private claims: UserClaimsModel;
@@ -53,6 +60,7 @@ export class AuthStateService {
     this.platformInfo = this.getPlatformInfo();
     this.selectCurrentUserLocale$.subscribe((locale) => this.currentLocale = locale);
     this.selectCurrentUserClaims$.subscribe((claims) => this.claims = claims);
+    this.markCentralLogoutOnSessionStart();
   }
 
   isConnectionStringExistLoading = false;
@@ -77,6 +85,9 @@ export class AuthStateService {
    * Shared by the password login and the delegated (portal-federated) sign-in.
    */
   completeLogin(response: AuthResponseModel) {
+    // Any login starts unmarked; CentralComponent marks its own after this returns.
+    clearCentralLoginOrigin();
+    this.leavingApp = false;
     this.authStore.dispatch(loadAuthSuccess({
         token: {
           accessToken: response.accessToken,
@@ -125,6 +136,27 @@ export class AuthStateService {
           .subscribe();
       }),
     ).subscribe();
+  }
+
+  /**
+   * Central tenant + a user with a my.microting.com account: mark the session so logout() ends on the portal,
+   * however the user signed in. Asked once each time the session becomes authenticated: a login
+   * (completeLogin's loadAuthSuccess, after it cleared any previous mark) and a reload with a stored token
+   * (AuthSyncStorageService's loadAuthState) both flip isAuth to true; token refreshes and navigation do not.
+   * A false answer or an error never clears a mark (a login through the portal button stays marked), and a
+   * logout while the request is in flight cancels it, so a late answer cannot mark the signed-out browser.
+   */
+  private markCentralLogoutOnSessionStart() {
+    // store.select already drops repeated values, so only a change of isAuth reaches switchMap.
+    this.selectIsAuth$.pipe(
+      switchMap((isAuth) => isAuth
+        ? this.userSettings.getCentralLogout().pipe(catchError(() => EMPTY))
+        : EMPTY),
+    ).subscribe((result) => {
+      if (result?.success && result.model === true) {
+        markCentralLoginOrigin();
+      }
+    });
   }
 
   initLocale() {
@@ -191,7 +223,18 @@ export class AuthStateService {
     );
   }
 
-  logout() {
+  /**
+   * Returns true when the browser is leaving for the portal; later calls still clear the store but
+   * neither navigate inside the app nor redirect again, so nothing cancels the page load.
+   */
+  logout(): boolean {
+    if (this.leavingApp) {
+      // Still clear the session in case the page stays; no navigation, no second redirect.
+      this.authStore.dispatch(logout());
+      return true;
+    }
+    // Read and cleared first, so a second logout() (or another tab) cannot redirect again.
+    const fromCentralLogin = takeCentralLoginOrigin();
     this.authStore.dispatch(logout());
     let userLocale: string = this.defaultLocale.locale;
     try {
@@ -201,9 +244,21 @@ export class AuthStateService {
     }
     this.updateCurrentUserLocaleAndDarkTheme(userLocale, false); // update locale to default locale and theme
     this.updateThemeMode('system'); // the sign-in page follows the OS, not the previous user
+    if (fromCentralLogin) {
+      // Full page load to the portal, which ends its own session too (another origin, so not the Router).
+      this.leavingApp = true;
+      this.assignLocation(centralSignedOutUrl());
+      return true;
+    }
     this.authStore.select(selectIsCmsEnabled).pipe(take(1)).subscribe(isCmsEnabled => {
       this.router.navigate([isCmsEnabled ? '/landing' : '/auth']).then();
     });
+    return false;
+  }
+
+  /** Seam for tests. */
+  protected assignLocation(url: string): void {
+    window.location.assign(url);
   }
 
   isConnectionStringExist() {

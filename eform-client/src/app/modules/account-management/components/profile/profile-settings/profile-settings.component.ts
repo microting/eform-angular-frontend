@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, QueryList, ViewChildren, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { GoogleAuthInfoModel } from 'src/app/common/models/auth';
 import { UserSettingsModel } from 'src/app/common/models/settings';
@@ -29,21 +29,30 @@ import {v4 as uuid} from 'uuid';
 import * as R from 'ramda';
 import { EformNewSubheaderComponent } from '../../../../../common/modules/eform-shared/components/eform-new-subheader/eform-new-subheader.component';
 import { MatCard } from '@angular/material/card';
-import { NgIf, AsyncPipe } from '@angular/common';
+import { NgIf, NgFor, AsyncPipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MtxSelect } from '@ng-matero/extensions/select';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatButton } from '@angular/material/button';
 import { AuthImagePipe } from 'src/app/common/pipes';
+import {
+  ContactStatusModel,
+  ContactVerificationService,
+} from 'src/app/common/services/account/contact-verification.service';
+import { ContactVerificationComponent } from '../contact-verification/contact-verification.component';
+import { LoginMethodsComponent, hasLoginMethodRows } from '../login-methods/login-methods.component';
 
 @Component({
     selector: 'app-profile-settings',
     templateUrl: './profile-settings.component.html',
     styleUrls: ['./profile-settings.component.scss'],
-    imports: [EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, MatIcon, FileUploadModule, MatTooltip, MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButtonToggleModule, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe]
+    imports: [
+      EformNewSubheaderComponent, ReactiveFormsModule, MatCard, NgIf, NgFor, MatIcon, FileUploadModule, MatTooltip,
+      MatFormField, MatLabel, MtxSelect, MatCheckbox, MatButton, AsyncPipe, AuthImagePipe, TranslatePipe,
+      ContactVerificationComponent, LoginMethodsComponent,
+    ]
 })
 export class ProfileSettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -56,12 +65,19 @@ export class ProfileSettingsComponent implements OnInit {
   private store = inject(Store);
   private userSettings = inject(UserSettingsService);
   private appSettingsStateService = inject(AppSettingsStateService);
+  private contactVerificationService = inject(ContactVerificationService);
 
   profilePictureUploader: FileUploader = new FileUploader({
     url: '/api/account/profile-picture-upload',
   });
 
   userSettingsModel: UserSettingsModel = new UserSettingsModel();
+  /** Phone, e-mail and Login-metoder; the sections stay hidden unless `available` (a my.microting.com account). */
+  contactStatus: ContactStatusModel | null = null;
+  /** Login-metoder shows only with a connected provider or one switched on at my.microting.com. */
+  get showLoginMethods(): boolean {
+    return !!this.contactStatus && hasLoginMethodRows(this.contactStatus.methods, this.contactStatus.enabledProviders);
+  }
   googleAuthInfoModel: GoogleAuthInfoModel = new GoogleAuthInfoModel();
   timeZones: TimezonesModel = new TimezonesModel();
   getLanguagesSub$: Subscription;
@@ -69,6 +85,13 @@ export class ProfileSettingsComponent implements OnInit {
   activeLanguages: Array<any> = [];
   public selectCurrentUserIsAdmin$ = this.authStore.select(selectCurrentUserIsAdmin);
   private selectBearerToken$ = this.authStore.select(selectBearerToken);
+
+  readonly themeModes: {id: string; value: ThemeMode; label: string}[] = [
+    {id: 'themeModeSystem', value: 'system', label: 'Follow system'},
+    {id: 'themeModeLight', value: 'light', label: 'Light'},
+    {id: 'themeModeDark', value: 'dark', label: 'Dark'},
+  ];
+  @ViewChildren('themeOption') themeOptions?: QueryList<ElementRef<HTMLButtonElement>>;
 
   profileForm: FormGroup = this.fb.group({
     locale: new FormControl(''),
@@ -78,8 +101,45 @@ export class ProfileSettingsComponent implements OnInit {
     isTwoFactorEnabled: new FormControl(false),
   });
 
+  onThemeModeChange(mode: ThemeMode): void {
+    const control = this.profileForm.get('themeMode');
+    if (!control || control.value === mode) {
+      return;
+    }
+    control.setValue(mode);
+    control.markAsDirty();
+  }
+
+  /** Radiogroup keys: Right/Down next, Left/Up previous (wrapping), Home/End first/last; focus follows. */
+  onThemeModeKeydown(event: KeyboardEvent, index: number): void {
+    const count = this.themeModes.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = (index + 1) % count;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = (index - 1 + count) % count;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.onThemeModeChange(this.themeModes[next].value);
+    this.themeOptions?.get(next)?.nativeElement.focus();
+  }
+
   ngOnInit() {
     this.getEnabledLanguages();
+    this.loadContactStatus();
     this.initializeUploaders();
     let token = '';
     this.selectBearerToken$.subscribe((bearerToken) => (token = bearerToken));
@@ -93,6 +153,22 @@ export class ProfileSettingsComponent implements OnInit {
       url: '/api/account/profile-picture-upload',
     };
     this.profilePictureUploader.setOptions(uploadOptionsLogin);
+  }
+
+  /**
+   * Also after a confirm: my.microting.com stores the confirmed number and mirrors it back. A failed reload keeps
+   * what is shown (nothing, on the first load).
+   */
+  loadContactStatus() {
+    this.contactVerificationService.getStatus().subscribe({
+      next: (result) => {
+        if (result?.success) {
+          this.contactStatus = result.model?.available ? result.model : null;
+        }
+      },
+      // The HTTP error interceptor already reports it; the sections just stay as they are.
+      error: () => undefined,
+    });
   }
 
   getGoogleAuthenticatorInfo() {

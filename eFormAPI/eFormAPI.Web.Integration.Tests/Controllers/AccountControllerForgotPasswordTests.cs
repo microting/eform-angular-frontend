@@ -206,4 +206,45 @@ public class AccountControllerForgotPasswordTests : DbTestFixture
         Assert.That(result.Success, Is.True);
         Assert.That(result.Model, Is.EqualTo(expected));
     }
+
+    // Logout to my.microting.com: only a Central tenant sends a linked user to the portal; an unlinked
+    // user cannot sign in there, and Shadow/Local tenants keep their own login page.
+    [TestCase("Central", true, true)]
+    [TestCase("Central", false, false)]
+    [TestCase("Shadow", true, false)]
+    [TestCase("Local", true, false)]
+    [TestCase("Local", false, false)]
+    public async Task CentralLogout_IsTrueOnlyForALinkedUser_InCentral(string mode, bool linked, bool expected)
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        if (linked)
+        {
+            await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicrotingCentral, Guid.NewGuid().ToString("N"));
+        }
+
+        var userService = Substitute.For<IUserService>();
+        userService.GetCurrentUserAsync().Returns(user);
+
+        var result = await Controller(host, mode, userService).HasCentralLogout();
+
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Model, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task CentralLogout_Central_OtherProviderLinkOnly_IsFalse()
+    {
+        await using var host = new IdentityTestHost(DbContext);
+        var user = await host.CreateUserAsync("correct-horse");
+        // A link of another provider is not a central account.
+        await host.AddLinkAsync(user.Id, ExternalLoginProviders.MyMicroting, "4821");
+
+        var userService = Substitute.For<IUserService>();
+        userService.GetCurrentUserAsync().Returns(user);
+
+        var result = await Controller(host, "Central", userService).HasCentralLogout();
+
+        Assert.That(result.Model, Is.False);
+    }
 }

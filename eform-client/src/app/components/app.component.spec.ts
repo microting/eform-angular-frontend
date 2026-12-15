@@ -8,7 +8,7 @@ import { of } from 'rxjs';
 import { AppComponent, staysOpenWhenSignedOut } from './app.component';
 import { AuthService, TitleService, UserSettingsService } from 'src/app/common/services';
 import { AuthStateService } from 'src/app/common/store';
-import { AuthSyncStorageService, selectAuthIsAuth } from 'src/app/state';
+import { AuthSyncStorageService } from 'src/app/state';
 import { MatPaginatorShowAllService } from 'src/app/common/modules/eform-shared/components/eform-pagination/mat_paginator_show_all.service';
 
 describe('staysOpenWhenSignedOut', () => {
@@ -38,7 +38,7 @@ describe('AppComponent startup auth check', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: Router, useValue: { get url() { return routerUrl; } } },
-        { provide: Store, useValue: { select: (s: unknown) => of(s === selectAuthIsAuth ? false : 'eform'), dispatch: vi.fn() } },
+        { provide: Store, useValue: { select: () => of(false), dispatch: vi.fn() } },
         { provide: UserSettingsService, useValue: {} },
         { provide: AuthStateService, useValue: { logout } },
         { provide: AuthService, useValue: {} },

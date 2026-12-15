@@ -4,3 +4,8 @@
   height: 0;
   display: contents;
 }
+
+// Shared `.segmented` control; only keep it from stretching across the flex column.
+.theme-mode-toggle {
+  align-self: flex-start;
+}

@@ -94,18 +94,22 @@ test.describe.serial('Navigation menu - Drag item', () => {
   });
 
   test('swap elements in dropdown', async () => {
+    // Which template lands where in the dropdown depends on the drop geometry of the first test, so the
+    // expected order is derived from the order before the swap: moving the third item to the top gives [c, a, b].
+    const dropdownTexts = async () => {
+      const children = navigationMenuPage.dropdownBodyChilds(await navigationMenuPage.menuItems().count() - 1);
+      return (await children.allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
+    };
+    const [a, b, c] = await dropdownTexts();
+    expect(c).toContain('test2Dan');
+
     await navigationMenuPage.dragAndDropElementOfDropdown(await navigationMenuPage.menuItemsChilds().count(),
       2, 0);
     await page.waitForTimeout(500);
     await navigationMenuPage.clickSaveMenuBtn();
     await page.waitForTimeout(500);
 
-    const itemsBeforeSwap = ['Sites / test2Dan', 'Device Users / test0Dan', 'Workers / test1Dan'];
-    for (let i = 0; i < await navigationMenuPage.dropdownBodyChilds(await navigationMenuPage.menuItems().count() - 1).count(); i++) {
-      const elem = navigationMenuPage.dropdownBodyChilds(await navigationMenuPage.menuItems().count() - 1).nth(i);
-      const text = (await elem.textContent())?.replace(/\s+/g, ' ').trim() || '';
-      expect(text).toContain(itemsBeforeSwap[i]);
-    }
+    expect(await dropdownTexts()).toEqual([c, a, b]);
     await page.waitForTimeout(500);
     await navigationMenuPage.resetMenu();
     await page.waitForTimeout(500);

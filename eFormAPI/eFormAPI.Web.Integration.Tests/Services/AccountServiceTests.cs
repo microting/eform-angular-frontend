@@ -33,6 +33,7 @@ using eFormAPI.Web.Infrastructure.Models.Settings.User;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using NSubstitute;
@@ -550,6 +551,49 @@ namespace eFormAPI.Web.Integration.Tests.Services
             _userService.GetByUsernameAsync(Arg.Any<string>()).Returns((EformUser)null);
             AssertRefused(await _accountService.AdminChangePassword(ResetTo("nobody@example.com")),
                 "UserNotFound");
+        }
+
+        // #8274: GetByUsernameAsync's e-mail fallback renames the user it finds to the typed text.
+        // A synthetic address is resolved without it, so the phone-only login stays the number.
+        [Test]
+        public async Task AdminChangePassword_SyntheticAddress_DoesNotRenamePhoneOnlyUser()
+        {
+            CallerIs(id: 5, isAdmin: true);
+            const string e164 = "+4520000001";
+            var target = ExistingTarget(id: 9, isAdmin: false);
+            target.UserName = e164;
+            target.Email = PhoneOnlyLogin.SyntheticEmail(e164);
+            _userManager.FindByEmailAsync(target.Email).Returns(target);
+
+            await AssertReset(await _accountService.AdminChangePassword(ResetTo(target.Email)), target);
+
+            await _userService.DidNotReceive().GetByUsernameAsync(Arg.Any<string>());
+            Assert.That(target.UserName, Is.EqualTo(e164));
+        }
+
+        // #8274: the synthetic address is not a mailbox.
+        [Test]
+        public async Task ForgotPassword_SyntheticAddress_NotFound_NoMail()
+        {
+            var synthetic = PhoneOnlyLogin.SyntheticEmail("+4520000001");
+            _userManager.FindByEmailAsync(Arg.Any<string>()).Returns(new EformUser
+            {
+                Id = 9, UserName = "+4520000001", Email = synthetic
+            });
+
+            var typed = await _accountService.ForgotPassword(
+                new Microting.eFormApi.BasePn.Infrastructure.Models.Auth.ForgotPasswordModel { Email = synthetic });
+            // Reached another way (an upper-cased address), the stored synthetic address still is not mailed.
+            var found = await _accountService.ForgotPassword(
+                new Microting.eFormApi.BasePn.Infrastructure.Models.Auth.ForgotPasswordModel
+                    { Email = "someone@example.com" });
+
+            Assert.That(typed.Success, Is.False);
+            Assert.That(found.Success, Is.False);
+            await _userManager.Received(1).FindByEmailAsync(Arg.Any<string>());
+            await _userManager.DidNotReceive().GeneratePasswordResetTokenAsync(Arg.Any<EformUser>());
+            await _emailService.DidNotReceive().SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
         }
     }
 }

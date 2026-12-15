@@ -1,4 +1,4 @@
-import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
+import {HttpClient, HttpContext, HttpHeaders, HttpParams} from '@angular/common/http';
 import {ToastrService} from 'ngx-toastr';
 import {Observable, throwError} from 'rxjs';
 import {catchError, map} from 'rxjs/operators';
@@ -78,11 +78,12 @@ export class ApiBaseService {
       .pipe(map((response) => this.extractData<T>(response)));
   }
 
-  public getNoToast<T>(method: string, params?: any): Observable<any> {
+  public getNoToast<T>(method: string, params?: any, context?: HttpContext): Observable<any> {
     return this.http
       .get(method, {
         headers: this.setHeaders(),
         params: ApiBaseService.setParams(params),
+        context,
       })
       .pipe(map((response) => this.extractDataNoToast<T>(response)));
   }

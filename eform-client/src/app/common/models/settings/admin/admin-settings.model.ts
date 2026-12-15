@@ -18,7 +18,8 @@ export class AdminSettingsModel {
   sdkSettingsModel: SdkSettingsModel;
   siteLink: string;
   assemblyVersion: string;
-  themeVariant: 'eform' | 'workspace' = 'eform';
+  /** Always 'workspace' (the only theme); kept for API compatibility, the server ignores it on save. */
+  themeVariant: 'workspace' = 'workspace';
 
   constructor() {
     this.loginPageSettingsModel = new LoginPageSettingsModel();

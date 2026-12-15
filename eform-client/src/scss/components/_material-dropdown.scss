@@ -618,12 +618,8 @@ body {
 //   .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-child
 //     { padding-left: 32px }
 // in its own ViewEncapsulation.None styles. theme-workspace overrides the row
-// padding to 12px and cancels it; theme-eform (the DEFAULT) does not. Padding
-// the label instead therefore double-counts under eform — measured 36px of
-// indent there versus 16px under workspace.
-//
-// Setting the row to a flat 32px lands both themes on the same 16px indent
-// relative to the 16px optgroup row. Scoped with :has() so only this dropdown
+// padding to 12px, so this rule restores a flat 32px: a 16px indent relative
+// to the 16px optgroup row. Scoped with :has() so only this dropdown
 // is affected, and specificity (0,5,0) to outrank theme-workspace's
 // `body.theme-workspace … .ng-option` (0,4,1).
 .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-child:has(.eform-worker-option-label) {
@@ -635,9 +631,8 @@ body {
 // worker chips. Size it to the chip's text line instead. Specificity (0,4,0)
 // outranks `.mat-icon.material-{icons,symbols-*}.md-18` (0,3,0) from _icon.scss
 // regardless of source order. No colour is set: the icon inherits the chip
-// text colour under both theme-eform and theme-workspace, light and dark.
-// theme-workspace lays the chip out as inline-flex (the × moves to the end via
-// `order: 2`); theme-eform keeps it inline, hence vertical-align.
+// text colour, light and dark. theme-workspace lays the chip out as inline-flex
+// (the × moves to the end via `order: 2`).
 .ng-select .ng-value .mat-icon.calendar-assignee-team-icon {
   width: 16px;
   height: 16px;
