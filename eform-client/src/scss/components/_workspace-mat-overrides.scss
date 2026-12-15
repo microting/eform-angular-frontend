@@ -1170,6 +1170,21 @@ body.theme-workspace {
     border-right: none;
   }
 
+  // Opt-in column lines for wide grids: `<mtx-grid class="grid-column-lines">`
+  // draws a line between columns, head and body, in the row-separator colour;
+  // none after the last column. Row-qualified so it also outweighs
+  // the pinned-column rule above.
+  .mtx-grid.grid-column-lines {
+    .mat-mdc-header-row > .mat-mdc-header-cell,
+    .mat-mdc-row > .mat-mdc-cell {
+      border-right: 1px solid var(--md-surface-variant);
+
+      &:last-child {
+        border-right: none;
+      }
+    }
+  }
+
   // Right-pinned actions column: no left border, no shadow.
   th.mat-table-sticky-right,
   td.mat-table-sticky-right,

@@ -280,6 +280,24 @@ test.describe.serial('Theme "eForm new design" (workspace variant)', () => {
     }
   });
 
+  test('new design draws column lines only on a grid with .grid-column-lines', async () => {
+    const td = siteRowFirstCell();
+    const lastTd = siteRow().locator('td.mat-mdc-cell').last();
+    // Without the class: no vertical lines.
+    await expect(td).toHaveCSS('border-right-style', 'none');
+    await grid().evaluate((el) => el.classList.add('grid-column-lines'));
+    try {
+      for (const cell of [firstHeaderCell(), td]) {
+        await expect(cell).toHaveCSS('border-right-style', 'solid');
+        await expect(cell).toHaveCSS('border-right-width', '1px');
+      }
+      // None after the last column (the pinned actions column).
+      await expect(lastTd).toHaveCSS('border-right-style', 'none');
+    } finally {
+      await grid().evaluate((el) => el.classList.remove('grid-column-lines'));
+    }
+  });
+
   test('new design lays out the content card and sub-header', async () => {
     const contentCard = page.locator('.content-card').first();
     // 20px top-bar padding + 9px burger inset around its 24px icon (42px button).
