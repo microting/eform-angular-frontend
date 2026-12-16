@@ -51,6 +51,9 @@ public class EformCaseReportService(
     IWordService wordService)
     : IEformCaseReportService
 {
+    /// <summary>Cell text for a field the case's round left out; same text as the backend-configuration reports.</summary>
+    public const string NotInThisRound = "Ikke i denne runde";
+
     //private readonly BaseDbContext _dbContext;
     //private readonly ICasePostBaseService _casePostBaseService;
 
@@ -193,9 +196,21 @@ public class EformCaseReportService(
             }
         }
 
+        // Field frequencies: a round's case can leave fields out. Those fields have no FieldValue, so
+        // without a cell of their own every later answer would shift one column left.
+        var leftOutFieldIdsByCase = (await sdkDbContext.CaseExcludedFields
+                .Where(x => casesIds.Contains(x.CaseId))
+                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .Select(x => new { x.CaseId, x.FieldId })
+                .ToListAsync())
+            .GroupBy(x => x.CaseId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.FieldId).ToHashSet());
+
         // add cases
         foreach (var caseDto in cases)
         {
+            leftOutFieldIdsByCase.TryGetValue(caseDto.Id, out var leftOutFieldIds);
+
             var reportEformCaseModel = new ReportEformCaseModel
             {
                 Id = caseDto.Id,
@@ -288,6 +303,10 @@ public class EformCaseReportService(
                             reportEformCaseModel.CaseFields.Add(caseField.Value);
                             break;
                     }
+                }
+                else if (leftOutFieldIds != null && leftOutFieldIds.Contains(itemHeader.Key))
+                {
+                    reportEformCaseModel.CaseFields.Add(NotInThisRound);
                 }
             }
 
