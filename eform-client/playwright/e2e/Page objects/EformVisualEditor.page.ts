@@ -179,6 +179,9 @@ export class EformVisualEditorPage extends PageWithNavbarPage {
         }
       }
       await this.changeChecklistSaveBtn().click();
+      // The dialog closes with an animation. Wait until it is gone, or the next nested
+      // checklist's dialog opens beside it and its name field matches two elements.
+      await this.page.locator('#newChecklistNameTranslation_0').waitFor({ state: 'detached', timeout: 15000 });
       await this.manageTags().waitFor({ state: 'visible', timeout: 40000 });
       if (checklist.fields) {
         for (let i = 0; i < checklist.fields.length; i++) {
