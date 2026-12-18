@@ -1731,11 +1731,11 @@ body.theme-workspace {
 
   .text-accent,
   .text-primary,
-  a:not(.mat-mdc-button):not(.mat-mdc-icon-button):not(.mat-mdc-tab-link):not([class*="btn-"]) {
+  a:not(.mat-mdc-button):not(.mat-mdc-icon-button):not(.mat-mdc-tab-link):not(.tab):not([class*="btn-"]) {
     color: var(--md-primary);
   }
 
-  a:not(.mat-mdc-button):not(.mat-mdc-icon-button):not(.mat-mdc-tab-link):not([class*="btn-"]):hover {
+  a:not(.mat-mdc-button):not(.mat-mdc-icon-button):not(.mat-mdc-tab-link):not(.tab):not([class*="btn-"]):hover {
     color: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-primary));
   }
 
