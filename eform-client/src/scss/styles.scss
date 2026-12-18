@@ -889,6 +889,13 @@ mat-icon.red-warning-avatar-icon {
   flex: 1 0 0;
 }
 
+// `.flex-column` on a mat-dialog-content (a scrolling flex item of the dialog
+// surface) must not take the `flex: 1 0 0` above: basis 0 collapses the content
+// to 0 px. Restore Material's own sizing (flex-grow 1, shrink 1, basis auto).
+.mat-mdc-dialog-content.flex-column {
+  flex: 1 1 auto;
+}
+
 .toast-bottom-right {
   bottom: 0;
   right: 7px;
