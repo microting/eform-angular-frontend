@@ -49,8 +49,7 @@ export class MenuLinkRouteService {
    * The plugin template item a menu item was created from, for "restore
    * default link". The first template is the core "Main application" one
    * (MenuService.GetNavigationMenu builds it first); its items are skipped
-   * because a core item dragged in but not yet saved carries the template's
-   * id (1) rather than its own.
+   * because only plugin items have a plugin default link to resolve.
    */
   pluginTemplateItem(
     item: Pick<NavigationMenuItemModel, 'relatedTemplateItemId'>,
