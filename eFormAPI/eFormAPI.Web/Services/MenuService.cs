@@ -124,7 +124,7 @@ public class MenuService(
 
                                 })
                                 .ToList(),
-                            RelatedTemplateItemId = 1
+                            RelatedTemplateItemId = p.Id
                         })
                         .ToList()
                 }

@@ -26,6 +26,7 @@ using NUnit.Framework;
 using eFormAPI.Web.Integration.Tests.Identity;
 using eFormAPI.Web.Infrastructure.Models.ExternalLinks;
 using eFormAPI.Web.Services;
+using eFormAPI.Web.Services.NavigationMenu;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Microting.eFormApi.BasePn;
@@ -347,5 +348,95 @@ namespace eFormAPI.Web.Integration.Tests.Services
 
             Assert.That(items[0].BadgeUrl, Is.EqualTo("api/crm/count"));
         }
+
+        [Test]
+        public async Task UpdateCurrentUserMenu_LinkNamingExistingTemplate_KeepsMenuTemplateId()
+        {
+            var template = new MenuTemplate { Name = "TemplateKeptTest-link", E2EId = "template-kept-link", DefaultLink = "/fictional" };
+            DbContext.MenuTemplates.Add(template);
+            await DbContext.SaveChangesAsync();
+            try
+            {
+                var result = await _menuService.UpdateCurrentUserMenu(new List<NavigationMenuItemModel>
+                {
+                    LinkModel("template-kept-link", template.Id)
+                });
+
+                Assert.That(result.Success, Is.True);
+                var saved = await DbContext.MenuItems.SingleAsync(x => x.E2EId == "template-kept-link");
+                Assert.That(saved.MenuTemplateId, Is.EqualTo(template.Id));
+            }
+            finally
+            {
+                await RemoveSavedLinkAsync("template-kept-link");
+                DbContext.MenuTemplates.Remove(template);
+                await DbContext.SaveChangesAsync();
+            }
+        }
+
+        [Test]
+        public async Task UpdateCurrentUserMenu_LinkNamingMissingTemplate_LeavesMenuTemplateIdNull()
+        {
+            try
+            {
+                var result = await _menuService.UpdateCurrentUserMenu(new List<NavigationMenuItemModel>
+                {
+                    LinkModel("template-missing-link", 987654)
+                });
+
+                Assert.That(result.Success, Is.True);
+                var saved = await DbContext.MenuItems.SingleAsync(x => x.E2EId == "template-missing-link");
+                Assert.That(saved.MenuTemplateId, Is.Null);
+            }
+            finally
+            {
+                await RemoveSavedLinkAsync("template-missing-link");
+            }
+        }
+
+        [Test]
+        public async Task UpdateCurrentUserMenu_LinkNamingAnotherLinksTemplate_LeavesMenuTemplateIdNull()
+        {
+            var other = new MenuTemplate { Name = "TemplateKeptTest-other", E2EId = "template-other-link", DefaultLink = "/other" };
+            DbContext.MenuTemplates.Add(other);
+            await DbContext.SaveChangesAsync();
+            try
+            {
+                var result = await _menuService.UpdateCurrentUserMenu(new List<NavigationMenuItemModel>
+                {
+                    LinkModel("template-foreign-link", other.Id)
+                });
+
+                Assert.That(result.Success, Is.True);
+                var saved = await DbContext.MenuItems.SingleAsync(x => x.E2EId == "template-foreign-link");
+                Assert.That(saved.MenuTemplateId, Is.Null);
+            }
+            finally
+            {
+                await RemoveSavedLinkAsync("template-foreign-link");
+                DbContext.MenuTemplates.Remove(other);
+                await DbContext.SaveChangesAsync();
+            }
+        }
+
+        private async Task RemoveSavedLinkAsync(string e2eId)
+        {
+            var ids = DbContext.MenuItems.Where(x => x.E2EId == e2eId).Select(x => x.Id).ToList();
+            DbContext.MenuItemTranslations.RemoveRange(DbContext.MenuItemTranslations.Where(x => ids.Contains(x.MenuItemId)));
+            DbContext.MenuItems.RemoveRange(DbContext.MenuItems.Where(x => ids.Contains(x.Id)));
+            await DbContext.SaveChangesAsync();
+        }
+
+        private static NavigationMenuItemModel LinkModel(string e2eId, int? templateId) => new()
+        {
+            E2EId = e2eId,
+            Name = e2eId,
+            Type = MenuItemTypeEnum.Link,
+            Link = "/" + e2eId,
+            RelatedTemplateItemId = templateId,
+            Translations = new List<NavigationMenuTranslationModel>(),
+            SecurityGroupsIds = new List<int>(),
+            Children = new List<NavigationMenuItemModel>()
+        };
     }
 }
