@@ -23,6 +23,9 @@
 //      (.sub-price, .sub-price-box), bar chart (.chart-grid, .bar-chart,
 //      .bar-chart-legend, .visually-hidden), .funnel, stage tiles
 //      (.stage-tiles, .stage-tile)
+//   9. Shared calendar: title, month/week grid (.shared-calendar-grid[--week|--loading], -head, -day
+//      [--outside|--today], -entry, -more, -swatch) and the six set colours
+//      (.set-color-1 … .set-color-6, only inside .shared-calendar)
 // =============================================================================
 
 @use 'page-gutter' as gutter;
@@ -1608,6 +1611,156 @@ body.theme-workspace {
     }
     .kpi-card__value {
       font-size: 1.3rem;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Shared calendar (backend-configuration "Kalender" and its public page)
+  // ---------------------------------------------------------------------------
+  // A show-only month grid (Monday to Sunday, six weeks) or week (seven
+  // columns). Every rule hangs off a .shared-calendar-* class, and the set
+  // colours only apply inside .shared-calendar, so nothing else changes.
+  // Uniform cells: no striping, no hover fill.
+  // ---------------------------------------------------------------------------
+  .shared-calendar-title {
+    margin: 0;
+  }
+  .shared-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-lg, 8px);
+    overflow: hidden;
+    background: var(--md-surface-container);
+    transition: opacity 0.18s ease;
+  }
+  // While a range loads.
+  .shared-calendar-grid--loading {
+    opacity: 0.55;
+  }
+  .shared-calendar-head {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--md-surface-variant);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--md-on-surface-variant);
+  }
+  .shared-calendar-day {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: 104px;
+    padding: 4px 6px;
+    border-right: 1px solid var(--md-surface-variant);
+    border-bottom: 1px solid var(--md-surface-variant);
+    color: var(--md-on-surface);
+    // Seven heads come first, so every 7th child ends a row.
+    &:nth-child(7n) {
+      border-right: none;
+    }
+    // The last row sits on the grid's own border (the shown range is whole weeks).
+    &:nth-last-child(-n + 7) {
+      border-bottom: none;
+    }
+  }
+  .shared-calendar-grid--week .shared-calendar-day {
+    min-height: 240px;
+    gap: var(--spacing-xs, 6px);
+  }
+  .shared-calendar-day__number {
+    align-self: flex-start;
+    min-width: 1.6em;
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.6em;
+    text-align: center;
+  }
+  // Days outside the shown month: greyed.
+  .shared-calendar-day--outside {
+    background: color-mix(in srgb, var(--md-on-surface) 4%, var(--md-surface-container));
+    color: var(--md-on-surface-variant);
+  }
+  .shared-calendar-day--today .shared-calendar-day__number {
+    border-radius: var(--radius-rounded-full, 999px);
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+  .shared-calendar-entry {
+    --set-color: var(--md-primary);
+    padding: 1px 4px;
+    border-left: 3px solid var(--set-color);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--set-color) 12%, var(--md-surface-container));
+    color: var(--md-on-surface);
+    font-size: 0.78rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  // A month cell keeps one line per entry; the week shows the whole text.
+  .shared-calendar-grid:not(.shared-calendar-grid--week) .shared-calendar-entry {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .shared-calendar-grid--week .shared-calendar-entry {
+    padding: 4px 6px;
+  }
+  .shared-calendar-entry__state {
+    font-weight: 500;
+  }
+  .shared-calendar-entry__set {
+    color: var(--md-on-surface-variant);
+  }
+  // "+ n mere": a text button that opens the day's week.
+  .shared-calendar-more {
+    align-self: flex-start;
+    padding: 0 4px;
+    border: none;
+    background: none;
+    color: var(--md-primary);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--md-primary);
+      outline-offset: 1px;
+    }
+  }
+  // The set's swatch in its "Vis" chip.
+  .shared-calendar-swatch {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--set-color, var(--md-primary));
+    // A surface ring, so the swatch shows on a selected (primary) chip too.
+    box-shadow: 0 0 0 1px var(--md-surface);
+  }
+  // The six set colours, by the set's key: set-color-<(key - 1) % 6 + 1>.
+  .shared-calendar {
+    .set-color-1 {
+      --set-color: var(--md-primary);
+    }
+    .set-color-2 {
+      --set-color: var(--status-aktiv-bg);
+    }
+    .set-color-3 {
+      --set-color: var(--status-afventer-bg);
+    }
+    .set-color-4 {
+      --set-color: color-mix(in srgb, var(--md-primary) 50%, var(--md-alert));
+    }
+    .set-color-5 {
+      --set-color: color-mix(in srgb, var(--md-primary) 50%, var(--status-aktiv-bg));
+    }
+    .set-color-6 {
+      --set-color: var(--md-on-surface-variant);
     }
   }
 }
