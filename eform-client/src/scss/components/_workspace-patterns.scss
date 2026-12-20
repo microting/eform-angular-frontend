@@ -25,7 +25,8 @@
 //      (.stage-tiles, .stage-tile)
 //   9. Shared calendar: title, month/week grid (.shared-calendar-grid[--week|--loading], -head, -day
 //      [--outside|--today], -entry, -more, -swatch) and the six set colours
-//      (.set-color-1 … .set-color-6, only inside .shared-calendar)
+//      (.set-color-1 … .set-color-6, only inside .shared-calendar), the public page's column
+//      (.shared-calendar-page) and the link bar's URL field (.shared-calendar-link-url)
 // =============================================================================
 
 @use 'page-gutter' as gutter;
@@ -1762,6 +1763,17 @@ body.theme-workspace {
     .set-color-6 {
       --set-color: var(--md-on-surface-variant);
     }
+  }
+  // The public page (/p/kalender) has no app shell: a centred column with the page's own inset.
+  .shared-calendar-page {
+    box-sizing: border-box;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: var(--spacing-xl, 20px) var(--spacing-xl, 20px) 40px;
+  }
+  // The admin link bar's read-only URL: wide enough to read the address before the row wraps.
+  .shared-calendar-link-url {
+    min-width: min(100%, 360px);
   }
 }
 
