@@ -329,6 +329,31 @@ public class SentryHostSetupTests
     }
 
     [Test]
+    public async Task CalendarCodeHeader_IsRedactedLikeAuthorization_AndOtherHeadersAreKept()
+    {
+        const string calendarCode = "calendar-share-code-7f3a91";
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/files/report.png&token=" + Secret);
+        request.Headers.Add("Authorization", "Bearer " + Secret);
+        request.Headers.Add("X-Calendar-Code", calendarCode);
+        request.Headers.Add("X-Unrelated-Header", "keep-me");
+        using var response = await _http.SendAsync(request);
+        await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
+
+        // Selected by its own header, so the other tests that use this route are not confused with it.
+        var hostEvent = _hostTransport.Events
+            .Single(x => x.Body.Get("request", "headers", "X-Unrelated-Header") == "keep-me");
+        Assert.Multiple(() =>
+        {
+            Assert.That(hostEvent.Body.GetRawText(), Does.Not.Contain(calendarCode));
+            var authorization = hostEvent.Body.Get("request", "headers", "Authorization");
+            Assert.That(authorization, Is.Not.Null.And.Not.Contain(Secret));
+            Assert.That(hostEvent.Body.Get("request", "headers", "X-Calendar-Code"), Is.EqualTo("***"),
+                "redacted by the host's own list, like Cookie (the SDK already filters Authorization itself)");
+            Assert.That(hostEvent.Body.Get("request", "headers", "X-Unrelated-Header"), Is.EqualTo("keep-me"));
+        });
+    }
+
+    [Test]
     public async Task AnonymousRequest_DoesNotGetAnAuthenticatedUser()
     {
         await Get("/api/anonymous/unhandled");
