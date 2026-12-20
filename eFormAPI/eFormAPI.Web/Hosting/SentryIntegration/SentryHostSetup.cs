@@ -79,7 +79,7 @@ public static class SentryHostSetup
     private const string Redacted = "***";
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan CrashFlushTimeout = TimeSpan.FromSeconds(5);
-    private static readonly string[] SecretHeaders = ["Authorization", "Cookie"];
+    private static readonly string[] SecretHeaders = ["Authorization", "Cookie", "X-Calendar-Code"];
 
     // Per-request/per-query chatter; from Warning up these categories are still forwarded.
     private static readonly string[] NoisyLogCategories =
