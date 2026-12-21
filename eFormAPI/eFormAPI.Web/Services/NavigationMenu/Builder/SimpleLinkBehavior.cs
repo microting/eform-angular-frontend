@@ -42,8 +42,14 @@ public class SimpleLinkBehavior : AbstractBehavior
     public override void Setup(MenuItem menuItem)
     {
         menuItem.Name = MenuItemModel.Name;
-        // menuItem.MenuTemplateId = MenuItemModel.RelatedTemplateItemId.Value; // value must be
-        // menuItem.E2EId = DbContext.MenuTemplates.Single(x => x.Id == MenuItemModel.RelatedTemplateItemId).E2EId;
+        // Keep the template link (plugin reseeds delete by template). Only a template that exists and is this link's
+        // own (same E2EId) is kept, so a stale or foreign id stays null instead of attaching the link elsewhere.
+        var templateId = MenuItemModel.RelatedTemplateItemId;
+        if (templateId.HasValue
+            && DbContext.MenuTemplates.Any(x => x.Id == templateId.Value && x.E2EId == MenuItemModel.E2EId))
+        {
+            menuItem.MenuTemplateId = templateId.Value;
+        }
         menuItem.E2EId = MenuItemModel.E2EId;
         menuItem.ParentId = ParentId;
 

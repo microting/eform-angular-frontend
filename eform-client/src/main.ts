@@ -72,6 +72,7 @@ import { EformSharedModule } from './app/common/modules/eform-shared/eform-share
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { EformMatDateFnsDateModule } from './app/common/modules/eform-date-adapter/eform-mat-datefns-date-adapter.module';
 import { AppComponent } from './app/components/app.component';
+import { shouldStartSentry } from './sentry-path-guard';
 
 registerLocaleData(localeBg);
 registerLocaleData(localeCz);
@@ -106,7 +107,7 @@ registerLocaleData(localeUk);
 // covers both /auth/delegated and the my.microting.com central login's /auth/central.
 captureDelegatedAssertion();
 
-if (environment.enableSentry) {
+if (environment.enableSentry && shouldStartSentry(location.pathname)) {
   Sentry.init({
     dsn: 'https://38b1e86a3c4d2532158903ab783bfe5e@o4506241219428352.ingest.sentry.io/4506268847112192',
     environment: environment.production ? 'production' : 'development',

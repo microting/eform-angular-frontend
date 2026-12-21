@@ -130,7 +130,7 @@ export const routes: Routes = [
       }
     ],
   },
-  // Anonymous plugin pages (signup, invitation links, ...): plugins insert their routes into public-plugins.routing.ts.
+  // Anonymous plugin pages: public.routes.ts or install-script inserts, see scripts/collect-public-routes.mjs.
   {
     path: 'p',
     component: SimpleLayoutComponent,
