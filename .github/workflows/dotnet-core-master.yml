@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - name: Build Docker image
         id: build
         run: docker build . -t microtingas/frontend-container:latest --build-arg GITVERSION=1.0.0 --build-arg SENTRY_AUTH_TOKEN=${{secrets.SENTRY_AUTH_TOKEN}}
@@ -25,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,8 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        timeout-minutes: 5
       # No install needed - the fence is dependency-free bash.
       #
       # The same gate as on pull requests, so the fence cannot be skipped by pushing
@@ -57,6 +58,7 @@ jobs:
         test: [a,b,c,d,e,f,g,h,i,j,central-login]
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - uses: actions/download-artifact@v4
       with:
         name: container
@@ -151,6 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - name: Use Node.js
       uses: actions/setup-node@v3
       with:
@@ -165,6 +168,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Start MariaDB
