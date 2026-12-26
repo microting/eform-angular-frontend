@@ -20,6 +20,7 @@ jobs:
         with:
           name: container
           path: container.tar
+          retention-days: 2
   button-conventions:
     runs-on: ubuntu-latest
     steps:
