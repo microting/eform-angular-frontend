@@ -6,11 +6,17 @@ on:
     paths-ignore:
     - '*.md'
 
+concurrency:
+  # Cancel superseded runs of the same PR; any other event gets its own run_id group and is never cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - name: Build Docker image
         id: build
         run: docker build . -t microtingas/frontend-container:latest --build-arg GITVERSION=1.0.0 --build-arg SENTRY_AUTH_TOKEN=${{secrets.SENTRY_AUTH_TOKEN}} --build-arg DISABLE_SENTRY=true
@@ -25,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,12 +42,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The fence compares the pure login-path files against the merge base, and in
-          # CI an unresolvable base is a hard failure rather than a FENCE NOTE - a gate
-          # that did not run is not a gate that passed. fetch-depth: 0 is what makes the
-          # base ref resolvable, so it is load-bearing, not an optimisation.
-          fetch-depth: 0
+        timeout-minutes: 5
+      # The fence diffs against the base branch tip (two-tree diff, no merge base) and fails
+      # hard in CI if it cannot resolve it, so fetch just that commit as origin/<base>.
+      - name: Fetch the base branch tip
+        timeout-minutes: 5
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
       # No install needed — the fence is dependency-free bash.
       - name: Login path and frozen guard block
         run: bash .github/scripts/check-login-path-fence.sh origin/${{ github.base_ref }}
@@ -53,6 +62,7 @@ jobs:
         test: [a,b,c,d,e,f,g,h,i,j,central-login]
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - uses: actions/download-artifact@v4
       with:
         name: container
@@ -147,6 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - name: Use Node.js
       uses: actions/setup-node@v3
       with:
@@ -161,6 +172,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      timeout-minutes: 5
     - name: Create docker network
       run: docker network create --driver bridge --attachable data
     - name: Start MariaDB

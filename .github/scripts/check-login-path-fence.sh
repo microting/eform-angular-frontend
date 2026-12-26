@@ -101,12 +101,12 @@ if git rev-parse --verify --quiet "$BASE" >/dev/null; then
   done
 elif [ -n "${CI:-}" ]; then
   # In CI an unresolvable base ref is a DROPPED GATE, not a degraded convenience: a
-  # checkout without fetch-depth: 0, or a renamed base branch, would otherwise let a
+  # base ref that was never fetched, or a renamed base branch, would otherwise let a
   # change to the pure login-path files ride through on a green tick, because the only
   # sub-gate that reads the base would simply not run. Fail loudly instead.
   echo "FENCE VIOLATION: $BASE could not be resolved, so the byte-unchanged gate on the" >&2
   echo "  pure login-path files did not run." >&2
-  echo "  Fetch the base ref (actions/checkout with fetch-depth: 0) or pass a resolvable" >&2
+  echo "  Fetch the base ref (git fetch --depth=1 origin +refs/heads/<base>:refs/remotes/origin/<base>) or pass a resolvable" >&2
   echo "  base as \$1. A skipped gate is not a passed gate." >&2
   status=1
 else
