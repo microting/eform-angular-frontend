@@ -1,10 +1,11 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {ActivatedRoute, provideRouter} from '@angular/router';
+import {provideRouter, Router} from '@angular/router';
 import {TranslateModule} from '@ngx-translate/core';
 import * as QRCode from 'qrcode';
-import {of} from 'rxjs';
+import {GoogleAuthenticatorModel, LoginRequestModel} from 'src/app/common/models/auth';
 import {AuthStateService} from 'src/app/common/store';
+import {TwoFactorHandoverService} from '../../two-factor-handover.service';
 import {GoogleAuthenticatorComponent} from './google-authenticator.component';
 
 const PSK = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
@@ -12,24 +13,34 @@ const OTPAUTH = `otpauth://totp/jane.doe%2B2fa%40example.com?secret=${PSK}&issue
 
 describe('GoogleAuthenticatorComponent', () => {
   let login: ReturnType<typeof vi.fn>;
+  let navigate: ReturnType<typeof vi.fn>;
 
-  function create(googleAuthData: {psk?: string; barcodeUrl?: string}) {
-    const cypher = btoa(JSON.stringify({
-      loginData: {username: 'jane.doe+2fa@example.com', password: 'p', code: ''},
-      googleAuthData,
-    }));
+  function configure() {
     login = vi.fn();
     TestBed.configureTestingModule({
       imports: [GoogleAuthenticatorComponent, TranslateModule.forRoot()],
       providers: [
         provideRouter([]),
-        {provide: ActivatedRoute, useValue: {params: of({cypher})}},
         {provide: AuthStateService, useValue: {login}},
       ],
     });
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  }
+
+  function show() {
     const fixture = TestBed.createComponent(GoogleAuthenticatorComponent);
     fixture.detectChanges();
     return fixture;
+  }
+
+  /** The page as the login form opens it. */
+  function create(googleAuthData: Partial<GoogleAuthenticatorModel>) {
+    configure();
+    TestBed.inject(TwoFactorHandoverService).put({
+      loginData: new LoginRequestModel({username: 'jane.doe+2fa@example.com', password: 'p'}),
+      googleAuthData: googleAuthData as GoogleAuthenticatorModel,
+    });
+    return show();
   }
 
   const root = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
@@ -83,7 +94,22 @@ describe('GoogleAuthenticatorComponent', () => {
     expect(button.disabled).toBe(false);
     button.click();
 
+    expect(navigate).not.toHaveBeenCalled();
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0][0]).toMatchObject({username: 'jane.doe+2fa@example.com', password: 'p', code: '123456'});
+  });
+
+  it('goes back to the login page when it is reloaded or opened directly', () => {
+    configure();
+    show();
+
+    // Replaces the entry, or Back would land here and be sent forward again.
+    expect(navigate).toHaveBeenCalledWith(['/auth'], {replaceUrl: true});
+  });
+
+  it('forgets the login once the page has it', () => {
+    create({});
+
+    expect(TestBed.inject(TwoFactorHandoverService).take()).toBeNull();
   });
 });

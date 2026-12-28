@@ -4,8 +4,9 @@ import {Router, provideRouter} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
 import {TranslateModule} from '@ngx-translate/core';
 import {provideMockStore} from '@ngrx/store/testing';
-import {ReplaySubject} from 'rxjs';
+import {EMPTY, NEVER, Observable, of, ReplaySubject} from 'rxjs';
 import {LoginComponent} from './login.component';
+import {GoogleAuthenticatorComponent} from '../../google-authenticator/google-authenticator.component';
 import {AppSettingsService, GoogleAuthService, TitleService} from 'src/app/common/services';
 import {AuthStateService} from 'src/app/common/store';
 import {LoginPageSettingsModel} from 'src/app/common/models';
@@ -100,5 +101,69 @@ describe('LoginComponent (central login)', () => {
   it('does not redirect a browser that is already signed in', async () => {
     const {navigate} = await open('/auth', {centralLogin: true, webRedirect: true}, true);
     expect(navigate).not.toHaveBeenCalledWith(['/auth/central/start']);
+  });
+});
+
+describe('LoginComponent (two-factor login)', () => {
+  const credentials = {username: 'jane.doe@example.com', password: 'not-a-real-phrase'};
+  const alreadySetUp = {success: true, model: {psk: null, barcodeUrl: null}};
+  let authStateLogin: ReturnType<typeof vi.fn>;
+
+  async function submitLogin(loginAndGetGoogleAuthKey: () => Observable<unknown>, submits = 1) {
+    TestBed.resetTestingModule();
+    authStateLogin = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [
+        provideRouter([
+          {path: 'auth', component: LoginComponent},
+          {path: 'auth/google-authenticator', component: GoogleAuthenticatorComponent},
+        ]),
+        provideMockStore({selectors: [{selector: selectAuthIsAuth, value: false}]}),
+        {provide: AppSettingsService, useValue: {loginPageSettingsModel: {}, loginPageSettingsLoaded$: new ReplaySubject(1)}},
+        {provide: GoogleAuthService, useValue: {loginAndGetGoogleAuthKey}},
+        {provide: TitleService, useValue: {setTitle: vi.fn()}},
+        {provide: AuthStateService, useValue: {updateUserLocale: vi.fn(), login: authStateLogin}},
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const login = await harness.navigateByUrl('/auth', LoginComponent);
+    login.formLogin.patchValue(credentials);
+    for (let i = 0; i < submits; i++) {
+      login.submitLoginForm();
+    }
+    await harness.fixture.whenStable();
+    return {harness, login};
+  }
+
+  it('hands the login to the code page without the username or password in the address', async () => {
+    const {harness} = await submitLogin(() => of(alreadySetUp));
+
+    expect(TestBed.inject(Router).url).toBe('/auth/google-authenticator');
+    const page = harness.routeNativeElement as HTMLElement;
+    const input = page.querySelector<HTMLInputElement>('#code')!;
+    input.value = '123456';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('#sendCodeBtn')!.click();
+    expect(authStateLogin).toHaveBeenCalledTimes(1);
+    expect(authStateLogin.mock.calls[0][0]).toMatchObject({...credentials, code: '123456'});
+  });
+
+  it('asks for the key once when Enter is pressed twice: each request replaces the key on the server', async () => {
+    const request = vi.fn(() => NEVER);
+    await submitLogin(request, 2);
+
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('can submit again after a refused or failed login', async () => {
+    const request = vi.fn()
+      .mockReturnValueOnce(of({success: false}))
+      .mockReturnValueOnce(EMPTY)
+      .mockReturnValueOnce(NEVER);
+    await submitLogin(request, 3);
+
+    expect(request).toHaveBeenCalledTimes(3);
   });
 });

@@ -56,7 +56,7 @@ const routes: Routes = [
     ]
   },
   {
-    path: 'google-authenticator/:cypher',
+    path: 'google-authenticator',
     component: GoogleAuthenticatorComponent
   },
   {
