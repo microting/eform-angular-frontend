@@ -33,13 +33,13 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web;
 using Abstractions;
 using eFormAPI.Web.Abstractions.Security;
-using PureOtp;
 using Hosting.Helpers.DbOptions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -52,6 +52,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
+using OtpNet;
 
 public class AuthService(
     IOptions<EformTokenOptions> tokenOptions,
@@ -133,7 +134,8 @@ public class AuthService(
 
             // check code
             var otp = new Totp(Base32.FromBase32String(user.GoogleAuthenticatorSecretKey));
-            var isCodeValid = otp.VerifyTotp(code, out _, new VerificationWindow(300, 300));
+            // The window counts 30-second steps, not seconds: one either side, as RFC 6238 recommends.
+            var isCodeValid = otp.VerifyTotp(code, out _, new VerificationWindow(previous: 1, future: 1));
             if (!isCodeValid)
             {
                 return new OperationDataResult<EformAuthorizeResult>(false, "Invalid code");
@@ -464,11 +466,13 @@ public class AuthService(
             return new OperationDataResult<GoogleAuthenticatorModel>(true, new GoogleAuthenticatorModel());
         }
 
-        var psk = KeyGeneration.GenerateRandomKey(20);
-        var barcodeUrl = KeyUrl.GetTotpUrl(psk, user.UserName) + "&issuer=EformApplication";
+        var secret = Base32.ToBase32String(KeyGeneration.GenerateRandomKey(20));
+        // WebUtility, not HttpUtility: its upper-case escapes keep the URL as it was.
+        var barcodeUrl =
+            $"otpauth://totp/{WebUtility.UrlEncode(user.UserName)}?secret={secret}&issuer=EformApplication";
         var model = new GoogleAuthenticatorModel
         {
-            PSK = Base32.ToBase32String(psk),
+            PSK = secret,
             BarcodeUrl = HttpUtility.UrlEncode(barcodeUrl)
         };
         // write PSK to the user entity

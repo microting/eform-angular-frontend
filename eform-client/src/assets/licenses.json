@@ -12727,6 +12727,15 @@
       "npmUrl": "https://registry.npmjs.org/ospath"
     },
     {
+      "name": "Otp.NET",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "https://www.nuget.org/packages/Otp.NET",
+      "isDirect": true,
+      "isNuGet": true,
+      "licenseUrl": null
+    },
+    {
       "name": "p-limit",
       "version": "2.3.0",
       "license": "MIT",
@@ -13612,15 +13621,6 @@
       "isNuGet": false,
       "licenseUrl": "https://raw.githubusercontent.com/dubzzz/pure-rand/main/LICENSE",
       "npmUrl": "https://registry.npmjs.org/pure-rand"
-    },
-    {
-      "name": "PureOtp",
-      "version": "1.0.0.1",
-      "license": "",
-      "repository": "https://www.nuget.org/packages/PureOtp",
-      "isDirect": true,
-      "isNuGet": true,
-      "licenseUrl": null
     },
     {
       "name": "qrcode-terminal",
