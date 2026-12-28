@@ -1,7 +1,7 @@
 {
   "generated": "2026-01-12T05:41:09.687575Z",
-  "totalPackages": 1667,
-  "directPackages": 128,
+  "totalPackages": 1666,
+  "directPackages": 127,
   "nugetPackages": 134,
   "packages": [
     {
@@ -12249,16 +12249,6 @@
       "isNuGet": false,
       "licenseUrl": "https://raw.githubusercontent.com/alberthaff/ngx-papaparse/main/LICENSE",
       "npmUrl": "https://registry.npmjs.org/ngx-papaparse"
-    },
-    {
-      "name": "ngx-slimscroll",
-      "version": "12.2.0",
-      "license": "See package",
-      "repository": "https://www.npmjs.com/package/ngx-slimscroll",
-      "isDirect": true,
-      "isNuGet": false,
-      "licenseUrl": null,
-      "npmUrl": "https://registry.npmjs.org/ngx-slimscroll"
     },
     {
       "name": "ngx-toastr",

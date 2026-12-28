@@ -8520,7 +8520,6 @@ __metadata:
     ngx-mask: "npm:^20.0.3"
     ngx-material-timepicker: "npm:^13.1.1"
     ngx-papaparse: "npm:8.0.0"
-    ngx-slimscroll: "npm:12.2.0"
     ngx-toastr: "npm:19.1.0"
     npm: "npm:latest"
     path: "npm:^0.12.7"
@@ -12229,18 +12228,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ngx-slimscroll@npm:12.2.0":
-  version: 12.2.0
-  resolution: "ngx-slimscroll@npm:12.2.0"
-  dependencies:
-    tslib: "npm:^2.2.0"
-  peerDependencies:
-    "@angular/common": ">= 12.0.0"
-    "@angular/core": ">= 12.0.0"
-  checksum: 10c0/17be8c62ea7e5747db367271f24619327266b6cc4d4e217c2a25907c571ca3566325a196296dd6f35da95c650ff4dd9609e1ae1a69a3df7bdd70caedc0c25cff
-  languageName: node
-  linkType: hard
-
 "ngx-toastr@npm:19.1.0":
   version: 19.1.0
   resolution: "ngx-toastr@npm:19.1.0"
@@ -15495,7 +15482,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tslib@npm:2.8.1, tslib@npm:^2.0.0, tslib@npm:^2.1.0, tslib@npm:^2.2.0, tslib@npm:^2.3.0, tslib@npm:^2.3.1, tslib@npm:^2.4.0, tslib@npm:^2.4.1, tslib@npm:^2.6.1, tslib@npm:^2.8.1":
+"tslib@npm:2.8.1, tslib@npm:^2.0.0, tslib@npm:^2.1.0, tslib@npm:^2.3.0, tslib@npm:^2.3.1, tslib@npm:^2.4.0, tslib@npm:^2.4.1, tslib@npm:^2.6.1, tslib@npm:^2.8.1":
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
   checksum: 10c0/9c4759110a19c53f992d9aae23aac5ced636e99887b51b9e61def52611732872ff7668757d4e4c61f19691e36f4da981cd9485e869b4a7408d689f6bf1f14e62
