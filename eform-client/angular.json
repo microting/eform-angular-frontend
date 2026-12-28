@@ -28,7 +28,8 @@
             "tsConfig": "src/tsconfig.app.json",
             "allowedCommonJsDependencies": [
               "file-saver",
-              "dragula"
+              "dragula",
+              "qrcode"
             ],
             "assets": [
               {
