@@ -6,7 +6,7 @@ import {
   LoginRequestModel,
 } from 'src/app/common/models';
 import {AuthStateService} from 'src/app/common/store';
-import {filter, withLatestFrom} from 'rxjs/operators';
+import {filter, finalize, withLatestFrom} from 'rxjs/operators';
 import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {Subscription, take} from 'rxjs';
 import {TitleService, GoogleAuthService, AppSettingsService} from 'src/app/common/services';
@@ -17,6 +17,7 @@ import {applicationLanguages} from "src/app/common/const";
 import { NgIf } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import {tenantCustomerNo} from '../../../delegated-state';
+import {TwoFactorHandoverService} from '../../../two-factor-handover.service';
 
 @AutoUnsubscribe()
 @Component({
@@ -34,6 +35,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private store = inject(Store);
   private fb = inject(FormBuilder);
   private settingsService = inject(AppSettingsService);
+  private twoFactorHandover = inject(TwoFactorHandoverService);
 
   /** The tenant's SendGrid sends the reset mail; in Central mode my.microting.com does (linked users). */
   get showForgotPasswordLink(): boolean {
@@ -70,6 +72,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   webRedirectSub$: Subscription;
   /** `?local=1`: the plain password form, never redirected (spec 8.7 break-glass). */
   localLogin = false;
+  private isSubmitting = false;
   private selectIsAuth$ = this.store.select(selectAuthIsAuth);
 
   login() {
@@ -79,23 +82,27 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   submitLoginForm(): void {
+    // Every request replaces a key that is being set up, so a second Enter must not send another.
+    if (this.isSubmitting) {
+      return;
+    }
+    this.isSubmitting = true;
     const loginRequestModel = new LoginRequestModel(
       this.formLogin.getRawValue()
     );
     this.googleAuthService
       .loginAndGetGoogleAuthKey(loginRequestModel)
+      .pipe(finalize(() => this.isSubmitting = false))
       .subscribe((result) => {
         if (result.success) {
           // check if two factor is enabled
           if (result.model) {
             this.googleAuthenticatorModel = result.model;
-            const cypher = btoa(
-              JSON.stringify({
-                loginData: loginRequestModel,
-                googleAuthData: result.model,
-              })
-            );
-            this.router.navigate(['auth/google-authenticator', cypher]).then();
+            this.twoFactorHandover.put({
+              loginData: loginRequestModel,
+              googleAuthData: result.model,
+            });
+            this.router.navigate(['auth/google-authenticator']).then();
           } else {
             this.login();
           }
