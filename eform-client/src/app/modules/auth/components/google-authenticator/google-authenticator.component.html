@@ -5,8 +5,7 @@
         <div class="d-flex justify-content-center mb-3">
           <img class="img-fluid" *ngIf="!googleAuthenticatorModel.barcodeUrl"
                src="../../../../../assets/google-auth-image.jpg"/>
-          <img class="img-fluid" *ngIf="googleAuthenticatorModel.barcodeUrl"
-               src="http://qrcode.kaywa.com/img.php?s=4&d={{googleAuthenticatorModel.barcodeUrl}}"/>
+          <img id="qrCode" class="img-fluid" *ngIf="qrCode()" [src]="qrCode()" alt=""/>
         </div>
         <ng-container *ngIf="googleAuthenticatorModel.psk">
           <p>
@@ -14,7 +13,6 @@
             }}.
           </p>
         </ng-container>
-        <p>{{ 'Enter the 6 digit code that Google Authenticator generates' | translate }}</p>
         <p *ngIf="googleAuthenticatorModel.psk">
           {{'Your PSK' | translate}}: <strong>{{googleAuthenticatorModel.psk}}</strong>
         </p>
@@ -22,15 +20,21 @@
 
 
       <div class="mb-2">
-        <form [formGroup]="formGoogleAuth">
-          <div class="md-form">
-<!--            <fa-icon icon="lock-open" size="lg" [fixedWidth]="true"></fa-icon>-->
-
-<!--            <input mdbInput formControlName="code" type="text" name="code" id="code" class="form-control">-->
-<!--            <label for="code">{{'Code' | translate}}</label>-->
+        <form [formGroup]="formGoogleAuth" class="ds-login-form" (ngSubmit)="submitGoogleAuthForm()">
+          <div class="ds-field">
+            <label for="code">{{ 'Enter the 6 digit code that Google Authenticator generates' | translate }}</label>
+            <input
+              formControlName="code"
+              type="text"
+              id="code"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+            >
           </div>
           <button [disabled]="!code.valid"
-                  type="button" (click)="submitGoogleAuthForm()"
+                  type="submit"
+                  id="sendCodeBtn"
                   class="ds-btn ds-btn--filled">{{'Send' | translate}}</button>
         </form>
       </div>
