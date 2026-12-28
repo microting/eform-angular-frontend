@@ -133,7 +133,7 @@ public class AuthService(
             }
 
             // check code
-            var otp = new Totp(Base32.FromBase32String(user.GoogleAuthenticatorSecretKey));
+            var otp = new Totp(Base32Encoding.ToBytes(user.GoogleAuthenticatorSecretKey));
             // The window counts 30-second steps, not seconds: one either side, as RFC 6238 recommends.
             var isCodeValid = otp.VerifyTotp(code, out _, new VerificationWindow(previous: 1, future: 1));
             if (!isCodeValid)
@@ -466,7 +466,7 @@ public class AuthService(
             return new OperationDataResult<GoogleAuthenticatorModel>(true, new GoogleAuthenticatorModel());
         }
 
-        var secret = Base32.ToBase32String(KeyGeneration.GenerateRandomKey(20));
+        var secret = Base32Encoding.ToString(KeyGeneration.GenerateRandomKey(20));
         // WebUtility, not HttpUtility: its upper-case escapes keep the URL as it was.
         var barcodeUrl =
             $"otpauth://totp/{WebUtility.UrlEncode(user.UserName)}?secret={secret}&issuer=EformApplication";
