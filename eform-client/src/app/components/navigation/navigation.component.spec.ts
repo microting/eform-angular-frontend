@@ -149,5 +149,48 @@ describe('NavigationComponent', () => {
       await openOn('/', '/visual-editor');
       expect(highlighted()).toEqual([]);
     });
+
+    describe('marked by the route', () => {
+      // A detail page beside its list: its address is under no menu item, so its route names the item to mark.
+      const routes = [
+        {path: 'items/overview', children: []},
+        {path: 'items/:id', children: [], data: {menuLink: '/items/overview'}},
+        {path: '**', children: []},
+      ];
+      const items = dropdown('items', [], [{...link('items-overview', []), link: 'items/overview'}]);
+      const menu = [link('home', []), items];
+      const openOnPage = async (url: string) => {
+        const values = new Map<unknown, unknown>([[selectAuthIsAuth, true], [selectCurrentUserClaims, {}], [leftAppMenus, menu]]);
+        TestBed.configureTestingModule({
+          imports: [NavigationComponent, NoopAnimationsModule],
+          providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(),
+            {provide: Store, useValue: {select: vi.fn((selector: unknown) => of(values.get(selector))), dispatch: vi.fn()}}],
+        });
+        await TestBed.inject(Router).navigateByUrl(url);
+        render();
+        await settle();
+      };
+
+      it('marks the item the route names on a page whose address is under no item', async () => {
+        await openOnPage('/items/7');
+        expect(highlighted()).toEqual(['items-overview']);
+      });
+
+      it('opens the dropdown that holds the item the route names', async () => {
+        await openOnPage('/items/7');
+        expect(fixture.componentInstance.treeControl.isExpanded(items as never)).toBe(true);
+      });
+
+      it('drops the mark when the next page names no item', async () => {
+        await openOnPage('/items/7');
+        await goTo('/home');
+        expect(highlighted()).toEqual(['home']);
+      });
+
+      it('still marks the item on its own page', async () => {
+        await openOnPage('/items/overview');
+        expect(highlighted()).toEqual(['items-overview']);
+      });
+    });
   });
 });
