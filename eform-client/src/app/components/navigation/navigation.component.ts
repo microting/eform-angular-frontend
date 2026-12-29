@@ -3,8 +3,8 @@ import {AutoUnsubscribe} from 'ngx-auto-unsubscribe';
 import {Observable, Subscription, combineLatest, of} from 'rxjs';
 import { MatTreeNestedDataSource, MatTree, MatTreeNodeDef, MatTreeNode, MatTreeNodePadding, MatNestedTreeNode, MatTreeNodeToggle, MatTreeNodeOutlet } from '@angular/material/tree';
 import {NestedTreeControl} from '@angular/cdk/tree';
-import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import {distinctUntilChanged, filter, map} from 'rxjs/operators';
+import { ActivatedRouteSnapshot, IsActiveMatchOptions, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import {distinctUntilChanged, filter, map, startWith} from 'rxjs/operators';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {Store} from '@ngrx/store';
 import {selectAuthIsAuth, selectCurrentUserClaims, leftAppMenus, loadAppMenu} from 'src/app/state';
@@ -32,6 +32,14 @@ interface MenuNode {
 // The home path is a prefix of every path, so the home link must match the whole path.
 const HOME_MATCH: IsActiveMatchOptions = {paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored'};
 const PREFIX_MATCH = {exact: false};
+
+/** The deepest route's `data.menuLink`, or null when the page sets none. */
+function deepestMenuLink(route: ActivatedRouteSnapshot): string | null {
+  while (route.firstChild) {
+    route = route.firstChild;
+  }
+  return route.data['menuLink'] || null;
+}
 
 @AutoUnsubscribe()
 @Component({
@@ -65,6 +73,16 @@ export class NavigationComponent implements OnInit, OnDestroy {
       distinctUntilChanged((a, b) => a.join() === b.join()),
     ),
   ), {initialValue: {} as Record<string, number>});
+
+  /**
+   * The menu link the current page asks to be marked by, from its route's `data.menuLink`: for a page whose address is
+   * under no menu item, such as a detail page beside its list. Null on every page that does not set it.
+   */
+  private routeMenuLink = toSignal(this.router.events.pipe(
+    filter(event => event instanceof NavigationEnd),
+    startWith(null),
+    map(() => deepestMenuLink(this.router.routerState.snapshot.root)),
+  ), {initialValue: null});
 
   ngOnDestroy() {
   }
@@ -106,13 +124,22 @@ export class NavigationComponent implements OnInit, OnDestroy {
     return linkPath(node.link) ? PREFIX_MATCH : HOME_MATCH;
   }
 
+  /** Whether the current page's route marks this node (see routeMenuLink). */
+  markedByRoute(node: MenuNode): boolean {
+    const marked = this.routeMenuLink();
+    return !!marked && linkPath(node.link) === linkPath(marked);
+  }
+
   onClickOnNode() {
     this.clickOnLink.emit();
   }
 
   private restoreOpenedMenu() {
-    const href = this.router.url;
-    const nodes = this.getNodesByUrl(href);
+    const marked = this.routeMenuLink();
+    let nodes = this.getNodesByUrl(this.router.url);
+    if (nodes.length === 0 && marked) {
+      nodes = this.getNodesByUrl('/' + linkPath(marked));
+    }
     if(nodes.length > 0) {
       nodes.forEach(node => this.expandNode(node));
     }

@@ -11,8 +11,10 @@
          style="width: 100%"
          *ngIf="node.isInternalLink"
          routerLink="{{ node.link }}"
-         routerLinkActive="selected-node"
+         routerLinkActive
+         #rla="routerLinkActive"
          [routerLinkActiveOptions]="activeMatch(node)"
+         [class.selected-node]="rla.isActive || markedByRoute(node)"
          class="nav-link px-3"
          [id]="node.e2EId"
          (click)="onClickOnNode()"
