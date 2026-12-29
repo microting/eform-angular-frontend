@@ -132,6 +132,44 @@
   }
 }
 
+// `.tag-amber|green|blue|grey|red`: the pale tone chips of the Compliance (ny) pages (Skallen's pairs), e.g.
+// readiness "2 af 5" / "Klar", the Miljøteam property chips and group chips. Self-contained (shape + colour);
+// after `.badge` in the cascade, so `badge tag-amber` also works. Include it at the `body.theme-workspace` level:
+// the dark tints use `&.theme-dark`.
+@mixin ws-tone-chips {
+  .tag-amber,
+  .tag-green,
+  .tag-blue,
+  .tag-grey,
+  .tag-red {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    border-radius: var(--radius-rounded-full, 999px);
+    padding: 2px 8px;
+    font-family: var(--font-family);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    background: var(--ws-tone-bg);
+    color: var(--ws-tone-fg);
+  }
+  .tag-amber { --ws-tone-bg: #fff4e0; --ws-tone-fg: #8a5300; }
+  .tag-green { --ws-tone-bg: #e6f4ea; --ws-tone-fg: #146c2e; }
+  .tag-blue { --ws-tone-bg: #d3e3fd; --ws-tone-fg: #0b57d0; }
+  .tag-grey { --ws-tone-bg: #e1e7ef; --ws-tone-fg: #444746; }
+  .tag-red { --ws-tone-bg: #fce8e6; --ws-tone-fg: #b3261e; }
+  &.theme-dark {
+    .tag-amber { --ws-tone-bg: #33260f; --ws-tone-fg: #ffb95c; }
+    .tag-green { --ws-tone-bg: #14301d; --ws-tone-fg: #6dd58c; }
+    .tag-blue { --ws-tone-bg: #1c2b45; --ws-tone-fg: #a8c7fa; }
+    .tag-grey { --ws-tone-bg: #2c3440; --ws-tone-fg: #c4c7c5; }
+    .tag-red { --ws-tone-bg: #3a1714; --ws-tone-fg: #f2b8b5; }
+  }
+}
+
 // Body of the native data-table look (frame, sticky header, cells, one row hover).
 // `$row-hover`: the hover colour (the workspace passes var(--ws-table-row-hover)).
 @mixin ws-native-table($row-hover) {
@@ -782,6 +820,7 @@ body.theme-workspace {
     margin-inline-end: var(--spacing-md);
   }
   @include ws-badges;
+  @include ws-tone-chips;
 
   // 7. Progress / slider (range) / pagination
   .progress {
