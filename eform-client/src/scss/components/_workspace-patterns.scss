@@ -27,6 +27,9 @@
 //      [--outside|--today], -entry, -more, -swatch) and the six set colours
 //      (.set-color-1 … .set-color-6, only inside .shared-calendar), the public page's column
 //      (.shared-calendar-page) and the link bar's URL field (.shared-calendar-link-url)
+//  10. Compliance (ny) › Status (.status-*)
+//  11. Compliance (ny) › Opsætning: the draft bar (.compliance-draft-bar), the row copy
+//      icon (.compliance-setup-copy) and the matrix frame (.compliance-setup-frame)
 // =============================================================================
 
 @use 'page-gutter' as gutter;
@@ -1891,6 +1894,57 @@ body.theme-workspace {
     &:focus-visible {
       outline: 2px solid var(--md-primary);
       outline-offset: 2px;
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 11. Compliance (ny) › Opsætning (backend-configuration-pn compliance-module)
+// -----------------------------------------------------------------------------
+// Shared by "Ejendomme › Opsætning" and "Medarbejdere › Opsætning". The draft
+// bar sticks to the bottom of the viewport while the page scrolls; the row
+// copy icon (an .icon-button) shows only on row hover or keyboard focus, and
+// always on touch screens; the matrix frame is as wide as its matrix (never
+// wider than the page).
+// -----------------------------------------------------------------------------
+body.theme-workspace {
+  .compliance-draft-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-md, 12px);
+    margin-top: var(--spacing-md, 12px);
+    padding: var(--spacing-md, 12px) var(--spacing-lg, 16px);
+    border-top: 1px solid var(--md-surface-variant);
+    background: var(--md-surface);
+    color: var(--md-on-surface);
+    box-shadow: 0 -2px 8px color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+  }
+  .compliance-draft-bar__text {
+    flex: 1 1 auto;
+  }
+
+  .compliance-setup-frame {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  button.compliance-setup-copy {
+    flex: none;
+    width: var(--icon-btn-size);
+    height: var(--icon-btn-size);
+    opacity: 0;
+  }
+  tr:hover button.compliance-setup-copy,
+  tr:focus-within button.compliance-setup-copy {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    button.compliance-setup-copy {
+      opacity: 1;
     }
   }
 }
