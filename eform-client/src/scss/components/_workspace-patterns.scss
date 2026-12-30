@@ -2151,6 +2151,17 @@ body.theme-workspace .compliance-area-types {
     }
   }
 
+  // The add row's line next to Tilføj (Skallen .fejl / .ok): "Skriv et navn.", "Findes allerede: …" or what was added.
+  .compliance-area-types__msg {
+    font-size: 12.5px;
+  }
+  .compliance-area-types__msg--error {
+    color: var(--md-alert);
+  }
+  .compliance-area-types__msg--added {
+    color: color-mix(in srgb, var(--status-aktiv-bg) 75%, var(--md-on-surface));
+  }
+
   // "Afsluttede (n)" under each category's table (Skallen details.af): one line per closed type with its dot, name,
   // "afsluttet dd-mm-åååå" and Genåbn.
   details.compliance-area-types__closed {
