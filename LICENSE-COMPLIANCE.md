@@ -4,7 +4,7 @@ This document records third-party license compliance decisions for the eForm
 platform. It exists as an audit trail for automated license scanning (FOSSA)
 and for internal reference. It is informational and is not itself a license.
 
-**Project license:** MIT (see `LICENSE`).
+**Project license:** Microting Noncommercial License 1.0.0 (see `LICENSE`).
 
 **Last reviewed:** 2026-07-17
 
@@ -73,3 +73,5 @@ For context, the following items were remediated during the 2026-07-17 review:
   package's project file so published packages declare their MIT license.
   The declaration reaches nuget.org when each source repository publishes a new
   tagged release.
+  Since 2026-12-30, version 11.1.0, these packages are instead under the Microting
+  Noncommercial License 1.0.0 and contain its text (`PackageLicenseFile`).
