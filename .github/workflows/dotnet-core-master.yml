@@ -162,6 +162,8 @@ jobs:
       run: corepack enable
     - name: Install dependencies
       run: cd eform-client && yarn install --immutable
+    - name: Check npm package licences
+      run: python3 .github/scripts/check_npm_licenses.py eform-client
     - name: Run unit tests
       run: cd eform-client && npm run test:ci
   test-dotnet:
