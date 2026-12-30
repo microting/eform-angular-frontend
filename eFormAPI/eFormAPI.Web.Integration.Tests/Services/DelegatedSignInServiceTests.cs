@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using eFormAPI.Web.Abstractions;
@@ -23,6 +24,7 @@ using Microting.EformAngularFrontendBase.Infrastructure.Data;
 using Microting.EformAngularFrontendBase.Infrastructure.Data.Entities.Permissions;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Database.Entities;
+using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
 using NSubstitute;
@@ -986,6 +988,247 @@ public class DelegatedSignInServiceTests : DbTestFixture
         Assert.That(memberships[0].SecurityGroupId, Is.Not.EqualTo(theDefault.Id),
             "the configured name wins; the default is not also applied");
         Assert.That(authCache.TryGetValue(result.Model.Id).Claims, Is.Not.Empty);
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Staff: the one template that maps to admin, and only with a staff:<digits> subject.
+    // ---------------------------------------------------------------------------------
+
+    /// <summary>A fresh staff subject in the exact shape the portal signs: "staff:" and
+    /// digits only. Unique per call because the test database is shared between runs and
+    /// a fixed subject would resolve a row an earlier, failed run left behind.</summary>
+    private static string StaffSubject()
+        => $"{DelegatedSignInService.StaffSubjectPrefix}9900001{RandomNumberGenerator.GetInt32(100_000, 1_000_000)}";
+
+    private static DelegatedAssertion AssertionWithTemplate(string subject, string roleTemplate)
+        => new(subject, "Jane Doe", roleTemplate,
+            $"jti-{Guid.NewGuid():N}", DateTimeOffset.UtcNow.AddMinutes(2),
+            $"state-{Guid.NewGuid():N}", CustomerName: "Example Org A/S");
+
+    private static DelegatedAssertion StaffAssertion(string subject)
+        => AssertionWithTemplate(subject, DelegatedSignInService.StaffRoleTemplate);
+
+    private async Task AssertRefusedAndNothingCreatedAsync(
+        OperationDataResult<EformAuthorizeResult> result, string subject)
+    {
+        Assert.That(result.Success, Is.False, $"subject '{subject}' must be refused");
+        Assert.That(await LinksForAsync(subject), Is.Empty, "a refusal creates no link");
+        var localPart = LocalPartOf(DelegatedSignInService.SyntheticAddressFor(subject));
+        Assert.That(await CountUsersStartingWithAsync(localPart), Is.Zero,
+            "a refusal creates no user row");
+    }
+
+    [Test]
+    public async Task Staff_assertion_provisions_separate_admin_account_without_advisor_group()
+    {
+        await using var host = await NewHostAsync();
+        // The advisor group exists, so "not in it" is a decision and not an accident.
+        await EnsureGroupAsync(DelegatedAccessOptions.DefaultSecurityGroup);
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+        var subject = StaffSubject();
+
+        var result = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+
+        Assert.That(result.Success, Is.True, result.Message);
+        host.TrackForCleanup(result.Model.Id);
+        Assert.That(result.Model.Role, Is.EqualTo(EformRole.Admin));
+
+        var user = await host.UserManager.FindByIdAsync(result.Model.Id.ToString());
+        Assert.That(await host.UserManager.IsInRoleAsync(user, EformRole.Admin), Is.True);
+        Assert.That(await host.UserManager.IsInRoleAsync(user, EformRole.User), Is.False);
+        Assert.That(await MembershipsAsync(result.Model.Id), Is.Empty,
+            "a staff account is never put in the advisor security group");
+        Assert.That(await host.StoredHashAsync(result.Model.Id), Is.Null,
+            "a staff account holds no credential either");
+
+        var stored = await StoredUserAsync(result.Model.Id);
+        Assert.That(stored.FirstName, Is.EqualTo("Microting staff"));
+        Assert.That(stored.LastName, Does.Match(@"^\(delegated [0-9a-f]{8}\)$"));
+        Assert.That(stored.Email, Is.EqualTo(DelegatedSignInService.SyntheticAddressFor(subject)));
+
+        var links = await LinksForAsync(subject);
+        Assert.That(links, Has.Count.EqualTo(1));
+        Assert.That(links[0].LoginProvider, Is.EqualTo(ExternalLoginProviders.MyMicrotingDelegated));
+    }
+
+    [Test]
+    public async Task Second_staff_sign_in_reuses_the_admin_account()
+    {
+        await using var host = await NewHostAsync();
+        var logger = new CapturingLogger<DelegatedSignInService>();
+        var service = BuildService(host, logger);
+        var subject = StaffSubject();
+
+        var first = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+        Assert.That(first.Success, Is.True, first.Message);
+        host.TrackForCleanup(first.Model.Id);
+
+        // The resolved-user admin guard must let a verified staff assertion through.
+        var second = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+
+        Assert.That(second.Success, Is.True, second.Message);
+        Assert.That(second.Model.Id, Is.EqualTo(first.Model.Id));
+        Assert.That(second.Model.Role, Is.EqualTo(EformRole.Admin));
+        Assert.That(await LinksForAsync(subject), Has.Count.EqualTo(1));
+        Assert.That(logger.Entries.Exists(x => x.Level == LogLevel.Information
+                && x.Message.Contains("principal=reused")
+                && x.Message.Contains($"roleTemplate={DelegatedSignInService.StaffRoleTemplate}")),
+            Is.True, "the sign-in log line names the staff template");
+    }
+
+    [Test]
+    public async Task Advisor_subject_never_resolves_the_staff_account()
+    {
+        await using var host = await NewHostAsync();
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+        var staffSubject = StaffSubject();
+        // The same person's plain portal id, which is what an advisor assertion carries.
+        var advisorSubject = staffSubject[DelegatedSignInService.StaffSubjectPrefix.Length..];
+
+        var staff = await service.SignInAsync(StaffAssertion(staffSubject), CancellationToken.None);
+        Assert.That(staff.Success, Is.True, staff.Message);
+        host.TrackForCleanup(staff.Model.Id);
+
+        var advisor = await service.SignInAsync(Assertion(advisorSubject), CancellationToken.None);
+
+        Assert.That(advisor.Success, Is.True, advisor.Message);
+        host.TrackForCleanup(advisor.Model.Id);
+        Assert.That(advisor.Model.Id, Is.Not.EqualTo(staff.Model.Id),
+            "an advisor assertion must never reach the staff (admin) account");
+        Assert.That(advisor.Model.Role, Is.EqualTo(EformRole.User));
+
+        var advisorUser = await host.UserManager.FindByIdAsync(advisor.Model.Id.ToString());
+        Assert.That(await host.UserManager.IsInRoleAsync(advisorUser, EformRole.Admin), Is.False);
+
+        // And the staff account is untouched by the advisor sign-in.
+        var staffAgain = await service.SignInAsync(StaffAssertion(staffSubject), CancellationToken.None);
+        Assert.That(staffAgain.Success, Is.True, staffAgain.Message);
+        Assert.That(staffAgain.Model.Id, Is.EqualTo(staff.Model.Id));
+        Assert.That(staffAgain.Model.Role, Is.EqualTo(EformRole.Admin));
+    }
+
+    [TestCase("staff: 3")]
+    [TestCase("staff:3 ")]
+    [TestCase(" staff:3")]
+    [TestCase("STAFF:3")]
+    [TestCase("Staff:3")]
+    [TestCase("staff:")]
+    [TestCase("staff:x")]
+    [TestCase("staff:3x")]
+    [TestCase("staff:-3")]
+    [TestCase("staff:3\n")]
+    [TestCase("staff:\u0663")] // ARABIC-INDIC DIGIT THREE: a digit to \d, not to [0-9]
+    [TestCase("9900001")]
+    [TestCase("")]
+    public async Task Staff_template_with_malformed_subject_is_refused(string subject)
+    {
+        await using var host = await NewHostAsync();
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+
+        var result = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+
+        await AssertRefusedAndNothingCreatedAsync(result, subject);
+    }
+
+    [TestCase("Staff")]
+    [TestCase("STAFF")]
+    [TestCase(" staff")]
+    [TestCase("staff ")]
+    [TestCase("staff\n")]
+    public async Task Staff_template_wrong_case_is_refused(string roleTemplate)
+    {
+        await using var host = await NewHostAsync();
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+        var subject = StaffSubject();
+
+        var result = await service.SignInAsync(
+            AssertionWithTemplate(subject, roleTemplate), CancellationToken.None);
+
+        await AssertRefusedAndNothingCreatedAsync(result, subject);
+    }
+
+    [Test]
+    public async Task Advisor_template_with_staff_subject_is_refused()
+    {
+        await using var host = await NewHostAsync();
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+        var subject = StaffSubject();
+
+        var result = await service.SignInAsync(Assertion(subject), CancellationToken.None);
+
+        await AssertRefusedAndNothingCreatedAsync(result, subject);
+    }
+
+    [Test]
+    public async Task Advisor_template_with_staff_subject_is_refused_even_when_the_staff_account_exists()
+    {
+        await using var host = await NewHostAsync();
+        var service = BuildService(host, new CapturingLogger<DelegatedSignInService>());
+        var subject = StaffSubject();
+
+        var staff = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+        Assert.That(staff.Success, Is.True, staff.Message);
+        host.TrackForCleanup(staff.Model.Id);
+
+        var advisor = await service.SignInAsync(Assertion(subject), CancellationToken.None);
+
+        Assert.That(advisor.Success, Is.False,
+            "an advisor assertion carrying a staff subject must not reach the admin account");
+    }
+
+    [Test]
+    public async Task Admin_account_reached_by_advisor_assertion_is_refused()
+    {
+        await using var host = await NewHostAsync();
+        var logger = new CapturingLogger<DelegatedSignInService>();
+        var service = BuildService(host, logger);
+        var subject = Subject();
+
+        // An administrator hand-links an admin account under the delegated provider with a
+        // plain (advisor) subject. The resolved-user guard must still refuse it.
+        var admin = await host.CreateUserAsync("admin-password-1");
+        var added = await host.UserManager.AddToRoleAsync(admin, EformRole.Admin);
+        Assert.That(added.Succeeded, Is.True);
+        await host.AddLinkAsync(admin.Id, ExternalLoginProviders.MyMicrotingDelegated, subject);
+
+        var result = await service.SignInAsync(Assertion(subject), CancellationToken.None);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(logger.Entries.Exists(x => x.Level == LogLevel.Error
+                && x.Message.Contains("holds the admin role")),
+            Is.True, "refused by the resolved-user admin guard");
+    }
+
+    [Test]
+    public async Task Demoted_staff_account_signs_in_with_its_role()
+    {
+        await using var host = await NewHostAsync();
+        var logger = new CapturingLogger<DelegatedSignInService>();
+        var service = BuildService(host, logger);
+        var subject = StaffSubject();
+
+        var first = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+        Assert.That(first.Success, Is.True, first.Message);
+        host.TrackForCleanup(first.Model.Id);
+
+        // The customer's own admin demotes the staff account to a plain user.
+        var user = await host.UserManager.FindByIdAsync(first.Model.Id.ToString());
+        Assert.That((await host.UserManager.RemoveFromRoleAsync(user, EformRole.Admin)).Succeeded, Is.True);
+        Assert.That((await host.UserManager.AddToRoleAsync(user, EformRole.User)).Succeeded, Is.True);
+        logger.Entries.Clear();
+
+        var second = await service.SignInAsync(StaffAssertion(subject), CancellationToken.None);
+
+        Assert.That(second.Success, Is.True, second.Message);
+        Assert.That(second.Model.Id, Is.EqualTo(first.Model.Id));
+        Assert.That(second.Model.Role, Is.EqualTo(EformRole.User),
+            "a sign-in never changes the role an account holds");
+        var reread = await host.UserManager.FindByIdAsync(first.Model.Id.ToString());
+        Assert.That(await host.UserManager.IsInRoleAsync(reread, EformRole.Admin), Is.False);
+        Assert.That(logger.Entries.Exists(x => x.Level == LogLevel.Warning
+                && x.Message.Contains($"{first.Model.Id}")
+                && x.Message.Contains("admin")),
+            Is.True, "a staff account without the admin role is logged as a warning");
     }
 
     /// <summary>
