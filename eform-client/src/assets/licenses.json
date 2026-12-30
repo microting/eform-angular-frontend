@@ -1,7 +1,7 @@
 {
   "generated": "2026-01-12T05:41:09.687575Z",
-  "totalPackages": 1667,
-  "directPackages": 128,
+  "totalPackages": 1666,
+  "directPackages": 127,
   "nugetPackages": 134,
   "packages": [
     {
@@ -12251,16 +12251,6 @@
       "npmUrl": "https://registry.npmjs.org/ngx-papaparse"
     },
     {
-      "name": "ngx-slimscroll",
-      "version": "12.2.0",
-      "license": "See package",
-      "repository": "https://www.npmjs.com/package/ngx-slimscroll",
-      "isDirect": true,
-      "isNuGet": false,
-      "licenseUrl": null,
-      "npmUrl": "https://registry.npmjs.org/ngx-slimscroll"
-    },
-    {
       "name": "ngx-toastr",
       "version": "19.1.0",
       "license": "MIT",
@@ -12725,6 +12715,15 @@
       "isNuGet": false,
       "licenseUrl": "https://raw.githubusercontent.com/jprichardson/ospath/main/LICENSE",
       "npmUrl": "https://registry.npmjs.org/ospath"
+    },
+    {
+      "name": "Otp.NET",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "https://www.nuget.org/packages/Otp.NET",
+      "isDirect": true,
+      "isNuGet": true,
+      "licenseUrl": null
     },
     {
       "name": "p-limit",
@@ -13612,15 +13611,6 @@
       "isNuGet": false,
       "licenseUrl": "https://raw.githubusercontent.com/dubzzz/pure-rand/main/LICENSE",
       "npmUrl": "https://registry.npmjs.org/pure-rand"
-    },
-    {
-      "name": "PureOtp",
-      "version": "1.0.0.1",
-      "license": "",
-      "repository": "https://www.nuget.org/packages/PureOtp",
-      "isDirect": true,
-      "isNuGet": true,
-      "licenseUrl": null
     },
     {
       "name": "qrcode-terminal",

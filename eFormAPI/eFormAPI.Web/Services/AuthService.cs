@@ -1,26 +1,6 @@
-﻿/*
-The MIT License (MIT)
-
-Copyright (c) 2007 - 2021 Microting A/S
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-*/
+﻿// Copyright (c) 2007 - 2021 Microting A/S
+// Licensed under the Microting Noncommercial License 1.0.0. Companies and public bodies need a contract.
+// See LICENSE and COMMERCIAL-LICENSE.md.
 
 using Sentry;
 
@@ -33,13 +13,13 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web;
 using Abstractions;
 using eFormAPI.Web.Abstractions.Security;
-using PureOtp;
 using Hosting.Helpers.DbOptions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -52,6 +32,7 @@ using Microting.eFormApi.BasePn.Infrastructure.Helpers;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Application;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
 using Microting.eFormApi.BasePn.Infrastructure.Models.Auth;
+using OtpNet;
 
 public class AuthService(
     IOptions<EformTokenOptions> tokenOptions,
@@ -132,8 +113,9 @@ public class AuthService(
             }
 
             // check code
-            var otp = new Totp(Base32.FromBase32String(user.GoogleAuthenticatorSecretKey));
-            var isCodeValid = otp.VerifyTotp(code, out _, new VerificationWindow(300, 300));
+            var otp = new Totp(Base32Encoding.ToBytes(user.GoogleAuthenticatorSecretKey));
+            // The window counts 30-second steps, not seconds: one either side, as RFC 6238 recommends.
+            var isCodeValid = otp.VerifyTotp(code, out _, new VerificationWindow(previous: 1, future: 1));
             if (!isCodeValid)
             {
                 return new OperationDataResult<EformAuthorizeResult>(false, "Invalid code");
@@ -464,11 +446,13 @@ public class AuthService(
             return new OperationDataResult<GoogleAuthenticatorModel>(true, new GoogleAuthenticatorModel());
         }
 
-        var psk = KeyGeneration.GenerateRandomKey(20);
-        var barcodeUrl = KeyUrl.GetTotpUrl(psk, user.UserName) + "&issuer=EformApplication";
+        var secret = Base32Encoding.ToString(KeyGeneration.GenerateRandomKey(20));
+        // WebUtility, not HttpUtility: its upper-case escapes keep the URL as it was.
+        var barcodeUrl =
+            $"otpauth://totp/{WebUtility.UrlEncode(user.UserName)}?secret={secret}&issuer=EformApplication";
         var model = new GoogleAuthenticatorModel
         {
-            PSK = Base32.ToBase32String(psk),
+            PSK = secret,
             BarcodeUrl = HttpUtility.UrlEncode(barcodeUrl)
         };
         // write PSK to the user entity
