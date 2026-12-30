@@ -30,6 +30,7 @@
 //  10. Compliance (ny) › Status (.status-*)
 //  11. Compliance (ny) › Opsætning: the draft bar (.compliance-draft-bar), the row copy
 //      icon (.compliance-setup-copy) and the matrix frame (.compliance-setup-frame)
+//  12. Compliance (ny) › Ejendomme › Områder (.compliance-area-types)
 // =============================================================================
 
 @use 'page-gutter' as gutter;
@@ -1945,6 +1946,207 @@ body.theme-workspace {
   @media (hover: none) {
     button.compliance-setup-copy {
       opacity: 1;
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 12. Compliance (ny) › Ejendomme › Områder (backend-configuration-pn compliance-module)
+// -----------------------------------------------------------------------------
+// Skallen's adm/omraader.html: the customer's area types in three tables (Stalde,
+// Rum, Udendørs). Scoped to the panel (.compliance-area-types). The tables also carry
+// the shared table.compliance-table (sentence-case headers, 2px primary line) and the
+// ticks input.compliance-tick; this section adds only where Områder differs. Selectors
+// start with `.compliance-area-types`, so they outrank both those and the shared
+// native-table rules in _workspace-utilities.scss, which come later in the cascade.
+// Rows stay uniform (no stripes).
+// -----------------------------------------------------------------------------
+body.theme-workspace .compliance-area-types {
+  // "N navne", "Bruges på N ejendomme".
+  .compliance-area-types__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 13px;
+    color: var(--text-quaternary);
+  }
+
+  // Section head: "Stalde" and its "Standard for nye: …".
+  .compliance-area-types__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px;
+    margin: 18px 0 6px;
+    h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+  }
+  .compliance-area-types__lille {
+    font-size: 12.5px;
+    color: var(--text-quaternary);
+  }
+
+  .table-scroll,
+  .table-scroll table {
+    background: var(--md-surface);
+  }
+  // Also the closed types' table: Skallen's header and cell sizes.
+  .table-scroll table {
+    thead th {
+      padding: 8px 12px;
+      font-size: 12.5px;
+      vertical-align: bottom;
+      white-space: normal;
+    }
+    td {
+      padding: 7px 12px;
+    }
+    // The last column: Afslut (and Slet), right-aligned.
+    td.actions-cell > div {
+      justify-content: flex-end;
+      gap: 8px;
+    }
+  }
+
+  // Fixed widths, so the module columns line up across the three tables.
+  .table-scroll table.compliance-area-types__table {
+    table-layout: fixed;
+    min-width: 880px;
+    th,
+    td {
+      box-sizing: border-box;
+    }
+    .compliance-area-types__app {
+      width: 80px;
+      text-align: center;
+    }
+    .compliance-area-types__color {
+      width: 160px;
+    }
+    .compliance-area-types__count {
+      width: 100px;
+    }
+    .compliance-area-types__actions {
+      width: 200px;
+    }
+  }
+
+  // The module header: its icon on a line of its own above the label.
+  .compliance-area-types__app-icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 0 auto 2px;
+    font-size: 18px;
+    color: var(--md-primary);
+  }
+
+  // Name cell: the colour dot and the inline name field.
+  .compliance-area-types__name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .area-type-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  // The name field and the add row's field: 32px, Skallen's line colour.
+  .field > input.compliance-area-types__input,
+  .compliance-area-types__add .field > input {
+    height: 32px;
+    padding: 0 8px;
+    border-color: var(--md-surface-variant);
+    // Restated: the border-color above outranks the field's own :focus colour.
+    &:focus {
+      border-color: var(--md-primary);
+    }
+  }
+  .field > input.compliance-area-types__input {
+    min-width: 200px;
+    font-weight: 600;
+  }
+
+  // Farve: round 16px swatches; the chosen one gets a 2px on-surface ring. "Ingen farve"
+  // is the swatch with a slash.
+  .compliance-area-types__swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 130px;
+  }
+  button.compliance-area-types__swatch {
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid var(--md-surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--md-surface-variant);
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid var(--md-primary);
+      outline-offset: 2px;
+    }
+    &:disabled {
+      cursor: default;
+    }
+  }
+  button.compliance-area-types__swatch--selected {
+    box-shadow: 0 0 0 2px var(--md-on-surface);
+  }
+  button.compliance-area-types__swatch--none {
+    background: linear-gradient(to top right, transparent calc(50% - 1px), var(--text-quaternary) calc(50% - 1px),
+      var(--text-quaternary) calc(50% + 1px), transparent calc(50% + 1px)), var(--md-surface);
+  }
+
+  td.area-type-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Afslut, Slet and Tilføj: 32px buttons with an 18px icon.
+  .compliance-area-types__btn {
+    height: 32px;
+    padding: 0 10px;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    .mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
+    }
+  }
+  .btn-secondary.compliance-area-types__btn {
+    border-color: var(--md-surface-variant);
+    background: var(--md-surface);
+  }
+  .btn-secondary.compliance-area-types__btn--alert {
+    // .btn-secondary sets its colour with !important.
+    color: var(--md-alert) !important;
+  }
+  // Tilføj stays the filled primary button while no name is typed, only paler (styles.scss's opacity 0.5).
+  .btn-primary.compliance-area-types__btn:disabled {
+    background-color: var(--md-primary) !important;
+    color: var(--md-on-primary) !important;
+  }
+
+  // The add row under the table, inside the frame.
+  .compliance-area-types__add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--md-surface-variant);
+    background: var(--bg);
+    .field > input {
+      width: 240px;
     }
   }
 }
