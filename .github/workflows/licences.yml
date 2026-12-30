@@ -1,0 +1,23 @@
+name: Licences
+
+on:
+  pull_request:
+  push:
+    branches: [ master, main, stable ]
+
+jobs:
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+      timeout-minutes: 5
+    - name: Check our licence files
+      run: python3 .github/scripts/check_license.py
+    - name: Setup .NET Core
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 11.0.x
+    - name: Check package licences
+      run: |
+        git ls-files '*.sln' | xargs -d '\n' -n1 dotnet restore
+        python3 .github/scripts/check_license.py --deps
