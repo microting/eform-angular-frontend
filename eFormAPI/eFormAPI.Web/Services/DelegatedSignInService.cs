@@ -47,9 +47,18 @@ using Infrastructure.Models.Auth;
 /// <c>EformAuthorizeResult</c> only, and the stored row always holds the generic
 /// "Delegated advisor" / "(delegated &lt;8 hex&gt;)" pair.</item>
 /// <item><b>The role is chosen server-side.</b> Nothing in the assertion names a role;
-/// the asserted template is looked up in <see cref="RolesByTemplate"/>, which contains no
-/// administrative entry and is additionally guarded against one. User Id 1 is never a
+/// the asserted template is looked up in <see cref="RolesByTemplate"/>. User Id 1 is never a
 /// target.</item>
+/// <item><b>Admin only for verified Microting staff.</b> The one administrative entry is
+/// <see cref="StaffRoleTemplate"/>, and it is honoured only when the signed assertion
+/// carries exactly that template (ordinal) AND a subject of exactly
+/// <see cref="StaffSubjectPrefix"/> followed by ASCII digits (<see cref="IsVerifiedStaff"/>).
+/// Every other assertion is refused admin twice: by <see cref="TryResolveRole"/> and by the
+/// resolved-user guard in <see cref="CheckSignInGateAsync"/>. A staff subject lives in its
+/// own <c>staff:</c> namespace, which an advisor assertion may not use, so an advisor can
+/// never resolve a staff account. Staff accounts are stored as "Microting staff" and are
+/// never placed in the advisor security group: the admin role alone carries every
+/// permission.</item>
 /// </list>
 ///
 /// This service VALIDATES NOTHING about the assertion. Holding a
@@ -95,6 +104,23 @@ public sealed class DelegatedSignInService(
     /// </summary>
     public static readonly string AdvisorRoleTemplate = "advisor";
 
+    /// <summary>
+    /// The role template the portal asserts for a Microting staff member. A wire contract
+    /// like <see cref="AdvisorRoleTemplate"/>, and the ONLY template that maps to
+    /// <see cref="EformRole.Admin"/> -- and only together with a
+    /// <see cref="StaffSubjectPrefix"/> subject; see <see cref="IsVerifiedStaff"/>.
+    /// Declared above <see cref="RolesByTemplate"/> for the same initialiser-order reason.
+    /// </summary>
+    public static readonly string StaffRoleTemplate = "staff";
+
+    /// <summary>
+    /// The subject prefix the portal signs for staff: <c>staff:</c> followed by the caller's
+    /// numeric portal user id. It keeps a staff account's delegated link in a namespace an
+    /// advisor's plain id can never reach, so one person's advisor and staff accounts on a
+    /// tenant stay two separate rows. A wire contract with the portal.
+    /// </summary>
+    public static readonly string StaffSubjectPrefix = "staff:";
+
     /// <summary>Domain for the synthetic address. <c>.invalid</c> is reserved by RFC 2606
     /// and resolves nowhere, so the row can never be mailed, and a human reading the user
     /// list can see at a glance that the address is not a real one.</summary>
@@ -121,15 +147,18 @@ public sealed class DelegatedSignInService(
     /// Template → tenant role, resolved SERVER-SIDE. The caller cannot request a role; it
     /// can only name a template, and an unknown one is refused.
     ///
-    /// <see cref="EformRole.Admin"/> is deliberately absent and may never be added: the
-    /// spec makes it unreachable by this path unconditionally (§8.5), and
-    /// <see cref="TryResolveRole"/> refuses it a second time in case someone adds it here
-    /// anyway.
+    /// <see cref="EformRole.Admin"/> appears only under <see cref="StaffRoleTemplate"/>.
+    /// The map's case-insensitive lookup is NOT what grants it: <see cref="TryResolveRole"/>
+    /// refuses any admin result unless <see cref="IsVerifiedStaff"/> holds, which demands
+    /// the exact template and subject. So "Staff", " staff " or an advisor-shaped subject
+    /// that lands on this entry is refused, and adding another admin entry here would be
+    /// refused the same way.
     /// </summary>
     private static readonly Dictionary<string, string> RolesByTemplate =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            [AdvisorRoleTemplate] = EformRole.User
+            [AdvisorRoleTemplate] = EformRole.User,
+            [StaffRoleTemplate] = EformRole.Admin
         };
 
     /// <summary>
@@ -161,10 +190,11 @@ public sealed class DelegatedSignInService(
         // finishes.
         ct.ThrowIfCancellationRequested();
 
-        if (!TryResolveRole(assertion.RoleTemplate, out var roleName))
+        if (!TryResolveRole(assertion, out var roleName))
         {
             logger.LogWarning(
-                "Delegated sign-in refused: unknown role template {RoleTemplate} (jti {JwtId}).",
+                "Delegated sign-in refused: role template {RoleTemplate} is unknown or does not "
+                + "match the subject's namespace (jti {JwtId}).",
                 DelegatedAssertionValidator.ForLog(assertion.RoleTemplate),
                 DelegatedAssertionValidator.ForLog(assertion.JwtId));
             return Refused();
@@ -206,6 +236,17 @@ public sealed class DelegatedSignInService(
                 "Delegated sign-in refused: local user {UserId} holds no role (jti {JwtId}).",
                 user.Id, DelegatedAssertionValidator.ForLog(assertion.JwtId));
             return Refused();
+        }
+
+        // A sign-in never changes the role an account holds. A staff account the customer's
+        // own admin demoted signs in with what it has; the warning makes that visible.
+        if (IsVerifiedStaff(assertion) && !roles.Contains(EformRole.Admin))
+        {
+            logger.LogWarning(
+                "Delegated sign-in: staff account local user {UserId} does not hold the admin "
+                + "role (roles {Roles}, jti {JwtId}); signing in with the role it holds.",
+                user.Id, string.Join(",", roles),
+                DelegatedAssertionValidator.ForLog(assertion.JwtId));
         }
 
         // GenerateToken reads SecurityGroupUsers -> GroupPermissions ->
@@ -460,14 +501,15 @@ public sealed class DelegatedSignInService(
             return Refused();
         }
 
-        // Unconditional, and checked on the RESOLVED user rather than only at creation: if
-        // an administrator ever links an admin account under the delegated provider, this
-        // path still refuses to be the way in.
-        if (await userManager.IsInRoleAsync(user, EformRole.Admin))
+        // Checked on the RESOLVED user rather than only at creation: if an administrator
+        // ever links an admin account under the delegated provider, this path still refuses
+        // to be the way in -- for every assertion except a verified staff one (exact staff
+        // template and staff:<digits> subject), which is the one designed way to admin.
+        if (!IsVerifiedStaff(assertion) && await userManager.IsInRoleAsync(user, EformRole.Admin))
         {
             logger.LogError(
                 "Delegated sign-in refused: local user {UserId} holds the admin role "
-                + "(jti {JwtId}). Delegated access can never be administrative.",
+                + "(jti {JwtId}). Only a verified staff assertion may be administrative.",
                 user.Id, DelegatedAssertionValidator.ForLog(assertion.JwtId));
             return Refused();
         }
@@ -573,7 +615,7 @@ public sealed class DelegatedSignInService(
                 // No link has been written, so nothing can ever resolve this row. Leaving
                 // it would also park the deterministic address on an unusable account and
                 // push every later attempt onto a disambiguated one.
-                await DeleteOrphanAsync(user, assertion);
+                await DeleteOrphanAsync(user, assertion, holdsAdmin: false);
                 return (null, false);
             }
 
@@ -594,7 +636,13 @@ public sealed class DelegatedSignInService(
             //
             // Unlike the role, a failure here does NOT abandon the principal: an advisor
             // with no permissions is a recoverable afternoon, and the method says why.
-            await AddToSecurityGroupAsync(user, assertion);
+            //
+            // Staff are never put in the advisor group: their admin role alone carries
+            // every permission (ClaimsService with isAdmin), exactly as a direct admin login.
+            if (!IsVerifiedStaff(assertion))
+            {
+                await AddToSecurityGroupAsync(user, assertion);
+            }
 
             var linked = await LinkAsync(user, assertion);
             if (linked.Winner != null)
@@ -681,7 +729,7 @@ public sealed class DelegatedSignInService(
         // link — so it is deleted rather than left as a permanent orphan in the customer's
         // user list. It has no password and nothing has ever used it, so there is nothing
         // to lose with it; its role row goes with it by cascade.
-        await DeleteOrphanAsync(user, assertion);
+        await DeleteOrphanAsync(user, assertion, holdsAdmin: IsVerifiedStaff(assertion));
 
         return (false, winner);
     }
@@ -715,7 +763,12 @@ public sealed class DelegatedSignInService(
         return false;
     }
 
-    private async Task DeleteOrphanAsync(EformUser user, DelegatedAssertion assertion)
+    /// <param name="user">The unlinked row to delete.</param>
+    /// <param name="assertion">The assertion being signed in, for the log line.</param>
+    /// <param name="holdsAdmin">Whether the row was already given the admin role (a staff
+    /// row that got its role before losing the link race). A leftover admin row is logged
+    /// as an error, because the tenant's admin has to remove it by hand.</param>
+    private async Task DeleteOrphanAsync(EformUser user, DelegatedAssertion assertion, bool holdsAdmin)
     {
         try
         {
@@ -724,8 +777,19 @@ public sealed class DelegatedSignInService(
         catch (DbUpdateException ex)
         {
             // Nothing references the row, so this should not happen; if it does, the
-            // sign-in still has a correct answer and the leftover is a cosmetic entry in
-            // the user list, not a way in — it has no password and no link.
+            // sign-in still has a correct answer and the leftover is not a way in — it has
+            // no password and no link. For an advisor row it is a cosmetic entry in the
+            // user list; an admin row is still an admin account nobody owns, so it is loud.
+            if (holdsAdmin)
+            {
+                logger.LogError(ex,
+                    "Delegated sign-in: could not roll back local user {UserId} after losing the "
+                    + "first-sign-in race (jti {JwtId}). A stray staff row holding the admin role "
+                    + "and no delegated link was left behind; the tenant's admin should remove it.",
+                    user.Id, DelegatedAssertionValidator.ForLog(assertion.JwtId));
+                return;
+            }
+
             logger.LogWarning(ex,
                 "Delegated sign-in: could not roll back local user {UserId} after losing the "
                 + "first-sign-in race (jti {JwtId}).",
@@ -753,21 +817,37 @@ public sealed class DelegatedSignInService(
     }
 
     /// <summary>
-    /// Whether the template names a role this tenant grants. False refuses the sign-in.
+    /// Whether the assertion names a role this tenant grants. False refuses the sign-in.
+    /// Both inputs come from the signed assertion; nothing from the request.
     /// </summary>
-    private static bool TryResolveRole(string roleTemplate, out string roleName)
+    private static bool TryResolveRole(DelegatedAssertion assertion, out string roleName)
     {
         roleName = null;
+        var roleTemplate = assertion.RoleTemplate;
         if (string.IsNullOrWhiteSpace(roleTemplate)
             || !RolesByTemplate.TryGetValue(roleTemplate.Trim(), out var resolved))
         {
             return false;
         }
 
-        // The map cannot contain it today; this is what keeps that true tomorrow. An
-        // administrative template is not a configuration mistake to tolerate, it is the
-        // one outcome this whole path exists to make impossible.
-        if (string.Equals(resolved, EformRole.Admin, StringComparison.OrdinalIgnoreCase))
+        var verifiedStaff = IsVerifiedStaff(assertion);
+
+        // Admin is the one outcome this path refuses to anybody but verified staff. The map
+        // lookup above is case-insensitive and trimmed for the advisor's sake; this check
+        // is exact, so a near-miss staff template or subject that lands on the admin entry
+        // is refused here, as is any admin entry somebody adds to the map later.
+        if (string.Equals(resolved, EformRole.Admin, StringComparison.OrdinalIgnoreCase)
+            && !verifiedStaff)
+        {
+            return false;
+        }
+
+        // The staff: namespace belongs to staff accounts. Any other assertion carrying such a
+        // subject -- an advisor template with "staff:3", say -- would resolve the staff
+        // account's link, so it is refused, in any casing.
+        if (!verifiedStaff
+            && assertion.Subject != null
+            && assertion.Subject.StartsWith(StaffSubjectPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -777,17 +857,53 @@ public sealed class DelegatedSignInService(
     }
 
     /// <summary>
+    /// True only for a staff assertion of exactly the shape the portal signs: template
+    /// exactly <see cref="StaffRoleTemplate"/> (ordinal) and subject exactly
+    /// <see cref="StaffSubjectPrefix"/> followed by one or more ASCII digits, i.e.
+    /// <c>^staff:[0-9]+$</c> with no trailing newline, no trimming and no other casing.
+    /// Written without a regex on purpose: .NET's <c>$</c> also matches before a final
+    /// "\n" and <c>\d</c> matches non-ASCII digits, both of which this must refuse.
+    /// </summary>
+    private static bool IsVerifiedStaff(DelegatedAssertion assertion)
+    {
+        if (!string.Equals(assertion.RoleTemplate, StaffRoleTemplate, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var subject = assertion.Subject;
+        if (subject == null
+            || subject.Length <= StaffSubjectPrefix.Length
+            || !subject.StartsWith(StaffSubjectPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (var c in subject.AsSpan(StaffSubjectPrefix.Length))
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The name stored on the row. Deliberately generic and independent of the assertion's
     /// display name: the advisor's real name reaches her session through the result only,
     /// so no customer database ever holds it (nothing to scrub when a partner relationship
     /// ends). The "(delegated …)" suffix makes the row recognisable in the customer's own
-    /// user list, and carries the short digest so advisors stay distinguishable.
+    /// user list, and carries the short digest so advisors stay distinguishable. A staff
+    /// account is stored as "Microting staff" with the same suffix scheme.
     /// </summary>
     private static (string FirstName, string LastName) AuditName(DelegatedAssertion assertion)
     {
         var shortId = SubjectDigest(assertion.Subject, ShortDigestChars);
+        var firstName = IsVerifiedStaff(assertion) ? "Microting staff" : "Delegated advisor";
 
-        return ("Delegated advisor", $"(delegated {shortId})");
+        return (firstName, $"(delegated {shortId})");
     }
 
     /// <summary>Lower-case hex prefix of SHA-256(provider | subject). The provider is
