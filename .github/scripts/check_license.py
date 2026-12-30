@@ -19,6 +19,11 @@ REQUIRED = {
     "README.md": "](LICENSE)",
 }
 SOURCE = (".cs", ".ts", ".js", ".scss", ".css", ".html", ".sql", ".py", ".sh")
+# eform-angular-frontend's check-login-path-fence.sh requires these to stay byte for byte unchanged, header included.
+FROZEN = {
+    "eFormAPI/eFormAPI.Web/Services/UserService.cs",
+    "eFormAPI/eFormAPI.Web/Hosting/Security/ClaimsTransformer.cs",
+}
 MIT_TEXT = "Permission is hereby granted, free of charge"
 COMMENT_BLOCK = re.compile(r"(?:/\*)?/\*(?:(?!\*/|/\*).)*\*/", re.S)
 COPYRIGHT_LINE = re.compile(r"Copyright \(c\)[^\n]*", re.I)
@@ -60,8 +65,8 @@ def tracked_files(repo):
     return [n for n in names if os.path.isfile(os.path.join(repo, n))]
 
 
-def is_vendored(name):
-    return bool({"node_modules", "bin", "obj", ".yarn", "port"} & set(name.split("/")[:-1]))
+def is_left_alone(name):
+    return name in FROZEN or bool({"node_modules", "bin", "obj", ".yarn", "port"} & set(name.split("/")[:-1]))
 
 
 def is_our_mit_block(block):
@@ -80,7 +85,7 @@ def check_repo(repo):
         elif text not in read(path):
             problems.append(f"{name}: does not contain '{text}'")
     for name in tracked_files(repo):
-        if is_vendored(name):
+        if is_left_alone(name):
             continue
         path, base = os.path.join(repo, name), os.path.basename(name)
         if base.lower().startswith("readme"):
