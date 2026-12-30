@@ -1,0 +1,358 @@
+// =============================================================================
+// Compliance (ny) tables, ticks and the Medarbejdere parts (backend-configuration-pn compliance-module)
+// -----------------------------------------------------------------------------
+// .compliance-table and .compliance-tick are shared with Områder: keep their names. The rest is Medarbejdere's
+// Oversigt, Opsætning, Grupper and dialogs, after Skallen's adm/medarbejdere.html and adm/opsmed.html.
+// Every rule hangs on a .compliance-* class, so no other page changes. Loaded after workspace-utilities, so a rule
+// here wins over the shared table and badge rules at equal specificity.
+// =============================================================================
+
+body.theme-workspace {
+  // ---------------------------------------------------------------------------
+  // 1. Table headers in sentence case (Skallen: 12 px, 700, muted, 2 px primary line under the header)
+  // ---------------------------------------------------------------------------
+  table.compliance-table {
+    thead th {
+      padding: 8px 10px;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 700;
+      white-space: nowrap;
+      background: var(--md-surface-container);
+    }
+    // The shared table forces the border colour with !important; the header line must outrank it.
+    thead tr:last-child th,
+    thead th[rowspan] {
+      border-bottom-width: 2px;
+      border-bottom-color: var(--md-primary) !important;
+    }
+    td {
+      padding: 8px 10px;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. The Opsætning matrix (Skallen .mx)
+  // ---------------------------------------------------------------------------
+  // The frame scrolls both ways, so the sticky header rows and the name column stay in view and the horizontal
+  // scrollbar is on screen, not under the last worker.
+  .table-scroll.compliance-matrix-frame {
+    max-height: calc(100vh - 290px);
+  }
+  table.compliance-matrix {
+    --compliance-tick-size: 17px;
+    // Row 1's height, which is where row 2 sticks.
+    --compliance-matrix-head: 30px;
+    width: auto;
+    th,
+    td {
+      padding: 0;
+      text-align: center;
+      border-right: 1px solid var(--md-surface-variant);
+    }
+    thead th {
+      font-size: 12.5px;
+    }
+    thead tr:first-child th {
+      height: var(--compliance-matrix-head);
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+    // "Funktioner" over the function columns: the page tone, a plain line under it.
+    thead tr:first-child th[colspan] {
+      color: var(--md-on-surface);
+      background: var(--bg);
+    }
+    thead tr:nth-child(2) th {
+      top: var(--compliance-matrix-head);
+    }
+    .compliance-matrix__name {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      min-width: 220px;
+      max-width: 260px;
+      padding: 6px 10px;
+      text-align: left;
+      // Opaque, so the cells scrolled under it do not show through.
+      background: var(--md-surface-container);
+    }
+    thead th.compliance-matrix__name {
+      z-index: 3;
+      vertical-align: middle;
+    }
+    th.compliance-matrix__fn {
+      min-width: 92px;
+      padding: 8px 6px;
+      vertical-align: bottom;
+      white-space: normal;
+      line-height: 1.25;
+      font-weight: 600;
+      color: var(--md-on-surface);
+      .mat-icon {
+        width: 16px;
+        height: 16px;
+        font-size: 16px;
+        color: var(--md-primary);
+      }
+      &[role="button"] {
+        cursor: pointer;
+      }
+      &[role="button"]:hover {
+        color: var(--md-primary);
+      }
+    }
+    td.compliance-matrix__cell {
+      min-width: 92px;
+      height: 34px;
+    }
+    // A function that is not in this version: one shaded block down the column, framed like the cells round it.
+    td.compliance-matrix__off {
+      max-width: 110px;
+      padding: 8px;
+      vertical-align: middle;
+      white-space: normal;
+      font-size: 12px;
+      color: var(--text-quaternary);
+      background: var(--bg);
+    }
+    // The block spans every row: a row's hover must not tint it.
+    tbody tr:hover > td.compliance-matrix__off {
+      background: var(--bg);
+    }
+    tbody tr:hover > td.compliance-matrix__name {
+      color: var(--md-primary);
+    }
+  }
+  // "Name INI · Rolle" on one line, cut with an ellipsis.
+  .compliance-matrix__line {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .compliance-matrix__sub {
+    margin-left: 6px;
+    font-size: 12px;
+  }
+  .compliance-matrix-legend {
+    margin-top: 8px;
+    font-size: 12.5px;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. The tick
+  // ---------------------------------------------------------------------------
+  input[type="checkbox"].compliance-tick {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: var(--compliance-tick-size, 18px);
+    height: var(--compliance-tick-size, 18px);
+    margin: 0;
+    padding: 0;
+    vertical-align: middle;
+    border: 2px solid var(--md-outline);
+    border-radius: 3px;
+    background: var(--md-surface-container);
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+    &::before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      background: var(--md-on-primary);
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+      transform: scale(0);
+    }
+    &:checked,
+    &:indeterminate {
+      border-color: var(--md-primary);
+      background: var(--md-primary);
+    }
+    &:checked::before,
+    &:indeterminate::before {
+      transform: scale(1);
+    }
+    &:indeterminate::before {
+      width: 9px;
+      height: 2px;
+      clip-path: none;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--md-primary);
+      outline-offset: 2px;
+    }
+    // Locked: the same tick, paler, so a given function still reads as given.
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Language code (Skallen .kode)
+  // ---------------------------------------------------------------------------
+  .compliance-code {
+    display: inline-block;
+    padding: 0 5px;
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-sm, 4px);
+    font-family: var(--font-family-mono);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.6;
+    text-transform: uppercase;
+    color: var(--text-quaternary);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Funktioner cell (Skallen .fnc / .fnt)
+  // ---------------------------------------------------------------------------
+  .compliance-fn-icons {
+    display: inline-flex;
+    gap: 1px;
+    white-space: nowrap;
+    .mat-icon {
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
+    }
+  }
+  .compliance-fn-text {
+    display: block;
+    white-space: nowrap;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. A menu trigger drawn as a small select (Skallen .ejdk)
+  // ---------------------------------------------------------------------------
+  .compliance-select-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 6px 2px 10px;
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-sm, 4px);
+    font-size: 13px;
+    white-space: nowrap;
+    text-decoration: none;
+    color: var(--md-on-surface);
+    background: var(--md-surface-container);
+    cursor: pointer;
+    // The chevron is drawn here, so the cell's text stays the towns and counts.
+    &::after {
+      content: "expand_more" / "";
+      font-family: "Material Icons";
+      font-size: 18px;
+      font-weight: normal;
+      line-height: 1;
+      font-feature-settings: "liga";
+      -webkit-font-smoothing: antialiased;
+    }
+    &:hover,
+    &[aria-expanded="true"] {
+      border-color: var(--md-primary);
+      color: var(--md-primary);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--md-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. The bulk bar (Skallen .vbar)
+  // ---------------------------------------------------------------------------
+  .compliance-bulk-bar {
+    padding: 6px 10px;
+    border: 1px dashed var(--md-surface-variant);
+    border-radius: var(--radius-lg, 8px);
+    color: var(--text-quaternary);
+    // The text is a b.body-text, which brings its own weight and colour.
+    > b {
+      font-weight: 600;
+      color: inherit;
+    }
+  }
+  .compliance-bulk-bar--active {
+    border-style: solid;
+    border-color: var(--md-primary);
+    color: var(--md-primary);
+    background: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Grupper: framed panels, row lists and round initials (Skallen .gp-nav / .gp-p, .gp-ml / .gp-mr, .gp-av)
+  // ---------------------------------------------------------------------------
+  .compliance-panel {
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--md-radius, 10px);
+  }
+  .compliance-list-box {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-lg, 8px);
+    overflow: hidden;
+    > li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+    }
+    > li + li {
+      border-top: 1px solid var(--md-surface-variant);
+    }
+  }
+  .compliance-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--md-primary);
+    background: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Dialogs: bold field labels, section heads with a line above, the import steps (Skallen .dlg, .nysek, .trin)
+  // ---------------------------------------------------------------------------
+  .compliance-dialog .field > label {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .compliance-dialog-section {
+    padding-top: 10px;
+    border-top: 1px solid var(--md-surface-variant);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .compliance-dialog-section--first {
+    padding-top: 0;
+    border-top: 0;
+  }
+  // Every step starts grey (the badge-neutral look), done is pale green, the current one blue.
+  .compliance-steps .badge {
+    padding: 4px 10px;
+    border-radius: var(--radius-sm, 4px);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-quaternary);
+    background: var(--md-surface-variant);
+    &.badge-success {
+      color: var(--status-aktiv-bg);
+      background: color-mix(in srgb, var(--status-aktiv-bg) 14%, var(--md-surface));
+    }
+    &[aria-current="step"] {
+      color: var(--md-on-primary);
+      background: var(--md-primary);
+    }
+  }
+}
