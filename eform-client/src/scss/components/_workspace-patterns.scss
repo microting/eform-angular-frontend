@@ -1993,7 +1993,7 @@ body.theme-workspace .compliance-area-types {
   .table-scroll table {
     background: var(--md-surface);
   }
-  // Also the closed types' table: Skallen's header and cell sizes.
+  // Skallen's header and cell sizes.
   .table-scroll table {
     thead th {
       padding: 8px 12px;
@@ -2004,7 +2004,7 @@ body.theme-workspace .compliance-area-types {
     td {
       padding: 7px 12px;
     }
-    // The last column: Afslut (and Slet), right-aligned.
+    // The last column: Afslut, right-aligned.
     td.actions-cell > div {
       justify-content: flex-end;
       gap: 8px;
@@ -2109,7 +2109,7 @@ body.theme-workspace .compliance-area-types {
     font-variant-numeric: tabular-nums;
   }
 
-  // Afslut, Slet and Tilføj: 32px buttons with an 18px icon.
+  // Afslut, Genåbn and Tilføj: 32px buttons with an 18px icon.
   .compliance-area-types__btn {
     height: 32px;
     padding: 0 10px;
@@ -2134,6 +2134,39 @@ body.theme-workspace .compliance-area-types {
   .btn-primary.compliance-area-types__btn:disabled {
     background-color: var(--md-primary) !important;
     color: var(--md-on-primary) !important;
+  }
+
+  // "Gemt – slår igennem alle steder" under a renamed type's name for 2 s (Skallen .ok).
+  .compliance-area-types__saved {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: color-mix(in srgb, var(--status-aktiv-bg) 75%, var(--md-on-surface));
+    .mat-icon {
+      width: 15px;
+      height: 15px;
+      font-size: 15px;
+    }
+  }
+
+  // "Afsluttede (n)" under each category's table (Skallen details.af): one line per closed type with its dot, name,
+  // "afsluttet dd-mm-åååå" and Genåbn.
+  details.compliance-area-types__closed {
+    margin-top: 6px;
+    > summary {
+      padding: 4px 2px;
+      font-size: 13px;
+      color: var(--text-quaternary);
+      cursor: pointer;
+    }
+  }
+  .compliance-area-types__closed-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 2px;
   }
 
   // The add row under the table, inside the frame.
