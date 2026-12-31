@@ -1,0 +1,42 @@
+// Compliance (ny) Egenkontrol flow styles: prog. Scoped under body.theme-workspace.
+// Text-link buttons reuse `.adhoc-link-btn` (_adhoc.scss), sortable heads `.table-sort-btn` (_workspace-utilities.scss).
+
+body.theme-workspace {
+  // The bulk rows of the run wizard (step 1: search + "Vælg alle viste"/"Fravælg alle"; step 2: "Startdato på alle" and
+  // "Medarbejdergruppe på alle").
+  .compliance-bulk-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    .field {
+      margin: 0;
+    }
+    // Between the date half and the group half of step 2's row.
+    .compliance-bulk-row__group {
+      margin-left: 16px;
+    }
+    .adhoc-link-btn {
+      height: 38px;
+    }
+  }
+  // The editor page's folder groups ("Vælg alle i <mappe>" + its templates, Skallen "Vælg opgaver").
+  .compliance-editor-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .compliance-editor-group__head,
+  .compliance-editor-group__item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .compliance-editor-group__head {
+    margin: 0;
+  }
+  // A template sits under its folder's checkbox: indented by that checkbox (18 px) and the row gap (6 px).
+  .compliance-editor-group__item {
+    margin: 0 0 0 24px;
+  }
+}

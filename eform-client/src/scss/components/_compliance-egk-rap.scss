@@ -1,0 +1,71 @@
+// Compliance (ny) Egenkontrol flow styles: rap. Scoped under body.theme-workspace.
+// Rapporter: "Byg rapport" beside a live preview (Skallen .byg), and the calendar share overlay (Skallen .kalbar).
+// The card surface and its icon title are the shared .compliance-card / .compliance-card__title (_compliance-egk2).
+body.theme-workspace {
+  .compliance-rap-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    @media (max-width: 960px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .compliance-rap-form select,
+  .compliance-rap-actions button {
+    width: 100%;
+  }
+  .compliance-rap-actions button {
+    justify-content: center;
+  }
+  .compliance-rap-preview {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  // The sheet: overflow for wide tables; portrait narrows it (A4 landscape is the wide default).
+  .compliance-rap-doc {
+    display: block;
+    overflow-x: auto;
+    h3 {
+      margin: 4px 0 10px;
+      font-size: 18px;
+    }
+    &--portrait {
+      max-width: 620px;
+    }
+  }
+  .compliance-rap-doc__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    b {
+      display: block;
+      font-size: 12px;
+    }
+  }
+  .compliance-rap-doc__section {
+    margin: 12px 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .compliance-rap-doc__table {
+    width: 100%;
+  }
+
+  // Share overlay: the note, the link, Kopiér link, Luk.
+  .compliance-kalbar {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .compliance-kalbar__note {
+    margin: 0 0 8px;
+  }
+  .compliance-kalbar__url input {
+    min-width: 280px;
+    font-family: var(--font-family-mono, monospace);
+    font-size: 12px;
+  }
+}

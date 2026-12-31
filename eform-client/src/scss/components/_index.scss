@@ -20,6 +20,11 @@
 @use "compliance-tables";
 @use "compliance-egenkontrol";
 @use "compliance-egk2";
+@use "compliance-egk-prog";
+@use "compliance-egk-mt";
+@use "compliance-egk-plan";
+@use "compliance-egk-status";
+@use "compliance-egk-rap";
 @use "segmented";
 @use "ds-auth";
 @use "archive";

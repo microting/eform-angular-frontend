@@ -1,0 +1,129 @@
+// Compliance (ny) Egenkontrol flow styles: status. Scoped under body.theme-workspace.
+// The set's own page (status/:setId): back row, KPI tiles, one summary card per control area, the tree card with
+// its fold buttons and legend. The set table itself keeps the .status-* rules of _workspace-patterns.scss.
+body.theme-workspace {
+  app-compliance-status-period {
+    display: contents;
+  }
+
+  // The list's set rows drill in: the whole row is the target.
+  .status-table--list tr.status-set-row {
+    cursor: pointer;
+  }
+
+  .status-set-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    .status-set-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .status-lock {
+      color: var(--text-quaternary);
+    }
+  }
+
+  // The KPI tiles are the workspace .kpi-grid / .kpi-card (_workspace-utilities.scss); only the four columns and the
+  // compact value are ours. _adhoc.scss tunes its own tiles by #adhocKpis, so nothing here meets it.
+  .kpi-grid.status-kpis {
+    grid-template-columns: repeat(4, 1fr);
+    margin: 0 0 12px;
+    .kpi-card__value {
+      font-size: 26px;
+      line-height: 1.1;
+    }
+  }
+
+  .status-areas {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 0 0 12px;
+  }
+
+  // The area cards: one surface rule, then their parts.
+  .status-area-card {
+    background: var(--md-surface);
+    border: 1px solid var(--md-surface-variant);
+    border-radius: 10px;
+    padding: 10px 14px;
+    .status-area-card__name {
+      color: var(--md-on-surface);
+    }
+    .status-area-card__figure {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      b {
+        font-size: 20px;
+      }
+    }
+    .status-bar {
+      display: inline-block;
+      flex: 0 0 80px;
+      width: 80px;
+    }
+    .status-area-card__areas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      margin-top: 4px;
+      b {
+        color: var(--md-on-surface);
+      }
+    }
+  }
+
+  .status-tree-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    .status-heading {
+      margin: 0;
+    }
+  }
+  .status-tree-folds {
+    display: flex;
+    gap: 8px;
+  }
+
+  // The tree's first level is the property: no set row above it, so the indent starts one step earlier.
+  .status-table--tree {
+    tr[data-depth="1"] > td:first-child { padding-left: 16px; }
+    tr[data-depth="2"] > td:first-child { padding-left: 36px; }
+    tr[data-depth="3"] > td:first-child { padding-left: 56px; }
+    tr[data-depth="4"] > td:first-child { padding-left: 76px; }
+  }
+
+  .status-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--md-on-surface-variant);
+    > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-legend__dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      &--success { background: var(--status-aktiv-bg); }
+      &--warning { background: var(--status-afventer-bg); }
+      &--error { background: var(--md-alert); }
+    }
+  }
+}
