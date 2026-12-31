@@ -6,15 +6,10 @@
 // Every rule hangs on a .compliance-* class, so no page outside Compliance (ny) changes. Loaded after
 // compliance-tables, so a rule here wins over the shared table, badge and chip rules at equal specificity.
 // =============================================================================
+@use "compliance-mixins" as mixins;
 
 // The pale primary tint of the info box, property bar, field tiles and selected chips.
 $primary-tint: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface));
-
-@mixin icon-size($px) {
-  width: $px;
-  height: $px;
-  font-size: $px;
-}
 
 body.theme-workspace {
   // ---------------------------------------------------------------------------
@@ -54,7 +49,7 @@ body.theme-workspace {
       align-items: center;
       gap: 6px;
       .mat-icon {
-        @include icon-size(18px);
+        @include mixins.icon-size(18px);
       }
     }
   }
@@ -70,7 +65,7 @@ body.theme-workspace {
     border-radius: var(--radius-sm, 4px);
     background: var(--md-surface);
     .mat-icon {
-      @include icon-size(16px);
+      @include mixins.icon-size(16px);
     }
     b {
       font-weight: 600;
@@ -150,7 +145,7 @@ body.theme-workspace {
     background: $primary-tint;
     > .mat-icon {
       flex: none;
-      @include icon-size(28px);
+      @include mixins.icon-size(28px);
       color: var(--md-primary);
     }
     b {
@@ -175,7 +170,7 @@ body.theme-workspace {
     text-decoration: none;
     color: var(--md-primary);
     .mat-icon {
-      @include icon-size(18px);
+      @include mixins.icon-size(18px);
     }
   }
   .compliance-toolbar {
@@ -228,7 +223,7 @@ body.theme-workspace {
     gap: 4px;
     .mat-icon {
       flex: none;
-      @include icon-size(16px);
+      @include mixins.icon-size(16px);
       color: var(--text-quaternary);
     }
   }
@@ -287,7 +282,7 @@ body.theme-workspace {
     font-weight: 700;
     border-radius: var(--radius-sm, 4px);
     .mat-icon {
-      @include icon-size(13px);
+      @include mixins.icon-size(13px);
     }
   }
   .compliance-field-actions {

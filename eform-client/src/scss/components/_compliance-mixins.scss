@@ -1,0 +1,8 @@
+// Mixins shared by the Compliance (ny) partials. No CSS output of its own.
+
+// A Material icon at one square size.
+@mixin icon-size($px) {
+  width: $px;
+  height: $px;
+  font-size: $px;
+}

@@ -1,0 +1,139 @@
+// Compliance (ny) Egenkontrol flow styles: plan. Scoped under body.theme-workspace.
+@use "compliance-mixins" as mixins;
+
+body.theme-workspace {
+  // ---------------------------------------------------------------------------
+  // Planlægning, the list of setups (Skallen kontroller_mine.html): clickable rows that fold out property cards.
+  // The cards are the shared .compliance-card (_compliance-egk2); only what differs is set here.
+  // ---------------------------------------------------------------------------
+  table.planning-setups-table {
+    tr.planning-setup-row {
+      cursor: pointer;
+    }
+    td.planning-setup-saved {
+      white-space: nowrap;
+    }
+    tr.planning-setup-detail > td {
+      background: var(--md-surface);
+      cursor: default;
+    }
+    .badge .mat-icon {
+      @include mixins.icon-size(14px);
+      margin-right: 2px;
+      vertical-align: -2px;
+    }
+  }
+  .planning-setup-pick {
+    margin: 4px 2px 8px;
+  }
+  .planning-property-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  button.planning-property-card {
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 12px;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    &:hover {
+      background: color-mix(in srgb, var(--md-primary) 6%, var(--md-surface));
+      border-color: var(--md-primary);
+    }
+    b {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      .mat-icon {
+        margin-left: auto;
+        color: var(--md-primary);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Planlægning, a property: the head and one card per task.
+  // ---------------------------------------------------------------------------
+  .planning-head {
+    .planning-head-name {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+    }
+  }
+  .planning-head .mat-icon,
+  .planning-task-status .mat-icon {
+    @include mixins.icon-size(18px);
+  }
+  .planning-task-list {
+    display: grid;
+    gap: 8px;
+  }
+  .planning-task-card {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .planning-task-main {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.3fr) minmax(220px, 1fr) 160px auto;
+    gap: 10px;
+    align-items: start;
+    @media (max-width: 960px) {
+      grid-template-columns: 1fr;
+    }
+  }
+  .planning-task-name {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    .planning-task-title {
+      font-weight: 600;
+    }
+  }
+  .planning-task-label {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-quaternary);
+  }
+  .planning-task-field input[type="date"] {
+    width: 100%;
+    height: 34px;
+  }
+  .planning-task-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 20px;
+    justify-self: end;
+    @media (max-width: 960px) {
+      padding-top: 0;
+      justify-self: start;
+    }
+  }
+  // The group chips are the shared blue tone chip (.badge.tag-blue); the picker's ones are buttons.
+  .planning-task-chip .mat-icon {
+    @include mixins.icon-size(14px);
+  }
+  button.planning-task-chip-pick {
+    cursor: pointer;
+    &[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 1px var(--md-primary);
+    }
+  }
+  .planning-task-assign {
+    display: grid;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--bg);
+    border: 1px solid var(--md-surface-variant);
+    border-radius: 6px;
+  }
+}
