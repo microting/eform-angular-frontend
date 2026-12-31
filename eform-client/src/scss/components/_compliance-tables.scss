@@ -362,4 +362,14 @@ body.theme-workspace {
       background: var(--md-primary);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // 10. Worker avatar: the login's picture (profile picture or Gravatar) in the Oversigt row and in Redigér.
+  // The size comes from the img's width/height attributes (32 in the list, 64 in the dialog).
+  // ---------------------------------------------------------------------------
+  .complianceWorkerAvatar {
+    display: block;
+    border-radius: 50%;
+    object-fit: cover;
+  }
 }
