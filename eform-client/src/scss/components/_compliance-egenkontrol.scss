@@ -1,0 +1,122 @@
+// =============================================================================
+// Compliance (ny) › Egenkontrol (backend-configuration-pn compliance-module): Program, Planlægning, Kalender, Status
+// and Rapporter, after Skallen's adm/kontroller_batch.html, kontroller_mine.html, kontroller_kalendere.html and
+// kontrolpakker_rapport.html.
+// -----------------------------------------------------------------------------
+// Every selector hangs on a class only the module's templates carry (.compliance-page-title, .compliance-lead,
+// .egenkontrol-tabs, .compliance-tile, .compliance-program-table, .compliance-set-dot, .compliance-calendars-table,
+// .compliance-empty, .status-main-card, .planning-setup-lock), so no other page changes. Colours are tokens; radius
+// 4px for chips, 6px for the small tiles, 10px for cards.
+// =============================================================================
+
+body.theme-workspace {
+  // ---------------------------------------------------------------------------
+  // 1. The head of every page of the module: h1 24px/700, the lead muted at 14.5px with bold key words, and the
+  //    Egenkontrol tabs at 14.5px/600 (inactive muted, active primary with the 2px underline).
+  // ---------------------------------------------------------------------------
+  h1.compliance-page-title {
+    font-weight: 700;
+  }
+  .compliance-lead {
+    margin: 0;
+    max-width: 900px;
+    font-size: 14.5px;
+    color: var(--text-quaternary);
+    b {
+      font-weight: 700;
+    }
+  }
+  nav.egenkontrol-tabs {
+    --mat-tab-label-text-size: 14.5px;
+    --mat-tab-label-text-weight: 600;
+    --mat-tab-inactive-label-text-color: var(--text-quaternary);
+    --mat-tab-inactive-focus-label-text-color: var(--text-quaternary);
+    --mat-tab-inactive-hover-label-text-color: var(--text-quaternary);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Program: the icon of a control in a 36px primary-tinted tile; "Senest gemt" does not wrap its header or the
+  //    "Ikke kørt endnu" text; the small print is muted at 12.5px under the text.
+  // ---------------------------------------------------------------------------
+  .compliance-tile {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    color: var(--md-primary);
+    background: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface));
+  }
+  table.compliance-program-table td:nth-child(3) {
+    min-width: 130px;
+  }
+  // Small print under a text, in the shared muted helper colour.
+  table.compliance-table .helper-text {
+    display: block;
+    font-size: 12.5px;
+    color: var(--text-quaternary);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Kalender: a colour square in front of a set's name (Skallen's FARVE: the five tokens, then the same five at
+  //    half strength), the property's CHR as small print under its name, the empty state in a card of its own.
+  // ---------------------------------------------------------------------------
+  .compliance-set-dot {
+    display: inline-block;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: var(--md-primary);
+    &[data-dot="1"] { background: var(--status-aktiv-bg); }
+    &[data-dot="2"] { background: var(--status-afventer-bg); }
+    &[data-dot="3"] { background: var(--status-inaktiv-bg); }
+    &[data-dot="4"] { background: var(--md-on-surface-variant); }
+    &[data-dot="5"] { background: color-mix(in srgb, var(--md-primary) 50%, var(--md-surface)); }
+    &[data-dot="6"] { background: color-mix(in srgb, var(--status-aktiv-bg) 50%, var(--md-surface)); }
+    &[data-dot="7"] { background: color-mix(in srgb, var(--status-afventer-bg) 50%, var(--md-surface)); }
+    &[data-dot="8"] { background: color-mix(in srgb, var(--status-inaktiv-bg) 50%, var(--md-surface)); }
+    &[data-dot="9"] { background: color-mix(in srgb, var(--md-on-surface-variant) 50%, var(--md-surface)); }
+  }
+  .compliance-empty {
+    padding: 16px;
+    font-size: 14.5px;
+    color: var(--text-quaternary);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Planlægning: the lock after a setup's name is small and muted.
+  // ---------------------------------------------------------------------------
+  .planning-setup-lock.mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    color: var(--md-on-surface-variant);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Status: the table sits in a card under a "Status" heading with the lead; a row's chevron is primary (the shared text-primary utility).
+  // ---------------------------------------------------------------------------
+  .status-layout > .status-main-card {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .status-main-card {
+    .status-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 4px;
+      font-size: 16px;
+      font-weight: 600;
+      .mat-icon {
+        color: var(--md-primary);
+      }
+    }
+    .compliance-lead {
+      margin-bottom: 12px;
+    }
+  }
+}
