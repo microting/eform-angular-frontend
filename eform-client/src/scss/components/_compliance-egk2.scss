@@ -1,0 +1,317 @@
+// =============================================================================
+// Compliance (ny) Egenkontrol: the look of the run page, the Miljøtilsyn list and its three steps, the Tjeklister
+// list and the checklist editor, after Skallen's adm/kontroller_batch.html, kontroller_opsaet.html and
+// kontroller_skabeloner.html (.redtop, .trinr, .kortb, .info, .vaerk, .ejdbar, .tjr).
+// -----------------------------------------------------------------------------
+// Every rule hangs on a .compliance-* class, so no page outside Compliance (ny) changes. Loaded after
+// compliance-tables, so a rule here wins over the shared table, badge and chip rules at equal specificity.
+// =============================================================================
+
+// The pale primary tint of the info box, property bar, field tiles and selected chips.
+$primary-tint: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface));
+
+@mixin icon-size($px) {
+  width: $px;
+  height: $px;
+  font-size: $px;
+}
+
+body.theme-workspace {
+  // ---------------------------------------------------------------------------
+  // 1. The top bar of a full page: back arrow, title, step chips, then the actions on the right (Skallen .redtop)
+  // ---------------------------------------------------------------------------
+  // The content card has no top padding (the old sub-header card brought its own), so a page head keeps 16 px.
+  .compliance-pagehead,
+  .compliance-topbar {
+    padding-top: 16px;
+  }
+  .compliance-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+    h1 {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      // The Miljøtilsyn steps' title keeps its own width, so the chips follow it.
+      &.compliance-topbar__title {
+        flex: none;
+        font-size: 15px;
+        font-weight: 600;
+      }
+    }
+    .compliance-topbar__spacer {
+      flex: 1;
+    }
+    .btn-primary,
+    .btn-cancel {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      .mat-icon {
+        @include icon-size(18px);
+      }
+    }
+  }
+  // "Gemmes som Miljøtilsyn": the name is fixed, so it reads as a locked note, not a button.
+  .compliance-saveas {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 13px;
+    color: var(--text-quaternary);
+    border: 1px solid var(--md-surface-variant);
+    border-radius: var(--radius-sm, 4px);
+    background: var(--md-surface);
+    .mat-icon {
+      @include icon-size(16px);
+    }
+    b {
+      font-weight: 600;
+      color: var(--md-on-surface);
+    }
+  }
+
+  // Small 4 px step chips in a row (the .compliance-steps .badge look is in compliance-tables). Own class, so the
+  // Medarbejdere import dialog's steps stay as they were.
+  .compliance-topbar__steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    .badge {
+      border: 0;
+      font-family: inherit;
+      line-height: 1.4;
+      &:disabled {
+        cursor: default;
+      }
+    }
+    button.badge:not(:disabled) {
+      cursor: pointer;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. A card with an icon title and a count on the right (Skallen .kortb), and the pale info box (.info)
+  // ---------------------------------------------------------------------------
+  .compliance-card {
+    display: grid;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--md-surface-variant);
+    border-radius: 10px;
+    background: var(--md-surface);
+  }
+  .compliance-card__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    .mat-icon {
+      color: var(--md-primary);
+    }
+  }
+  .compliance-card__aside {
+    margin-left: auto;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--text-quaternary);
+  }
+  .compliance-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    border-radius: 8px;
+    background: $primary-tint;
+    .mat-icon {
+      flex: none;
+      color: var(--md-primary);
+    }
+  }
+  // The tinted property bar over step 3 (Skallen .ejdbar).
+  .compliance-propbar {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    margin: 0 0 12px;
+    border: 1px solid color-mix(in srgb, var(--md-primary) 30%, transparent);
+    border-radius: 8px;
+    background: $primary-tint;
+    > .mat-icon {
+      flex: none;
+      @include icon-size(28px);
+      color: var(--md-primary);
+    }
+    b {
+      font-size: 17px;
+      font-weight: 700;
+    }
+  }
+  // Required column headers keep the asterisk next to the text.
+  .compliance-required {
+    margin-left: 2px;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. The Miljøtilsyn property list (Skallen kontroller_opsaet.html list)
+  // ---------------------------------------------------------------------------
+  .compliance-backlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+    color: var(--md-primary);
+    .mat-icon {
+      @include icon-size(18px);
+    }
+  }
+  .compliance-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    &__count {
+      font-size: 12.5px;
+      color: var(--text-quaternary);
+    }
+    &__end {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+  }
+  // The shared status chip in the pale tones ("Opsat" green, "Ikke opsat" grey) with Skallen's 4 px corners.
+  .compliance-chip-square {
+    border-radius: var(--radius-sm, 4px);
+  }
+  table.compliance-table tr.compliance-row--selected td {
+    background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Tjeklister: white chips with a hairline, one-line type chip, one-line usage counts
+  // ---------------------------------------------------------------------------
+  .compliance-checklists {
+    .chip-row .chip {
+      border: 1px solid var(--md-surface-variant);
+      background: var(--md-surface);
+      &.chip-selected {
+        border-color: var(--md-primary);
+        color: var(--md-primary);
+        background: $primary-tint;
+      }
+    }
+    td .tag {
+      white-space: nowrap;
+    }
+    td .adhoc-link-btn {
+      white-space: nowrap;
+    }
+  }
+  .compliance-folder-path {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    .mat-icon {
+      flex: none;
+      @include icon-size(16px);
+      color: var(--text-quaternary);
+    }
+  }
+  .compliance-folder-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. The checklist editor: field rows with a type tile, chips and the up / down / delete icons (Skallen .tjr)
+  // ---------------------------------------------------------------------------
+  .compliance-field-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--md-surface-variant);
+    border-radius: 8px;
+    > li {
+      padding: 8px 12px;
+    }
+    > li + li {
+      border-top: 1px solid var(--md-surface-variant);
+    }
+  }
+  .compliance-field-rows .adhoc-link-btn {
+    align-self: flex-start;
+    font-weight: 600;
+    text-align: left;
+  }
+  .compliance-field-tile {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    color: var(--md-primary);
+    background: $primary-tint;
+  }
+  .compliance-field-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--text-quaternary);
+  }
+  .compliance-mini-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: var(--radius-sm, 4px);
+    .mat-icon {
+      @include icon-size(13px);
+    }
+  }
+  .compliance-field-actions {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+
+  // The phone of "Sådan ser den ud i appen": status bar (clock, M6, signal) and the checklist title.
+  .compliance-preview-phone__status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 0;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .compliance-preview-phone__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 4px 8px;
+    font-size: 15px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--md-surface-variant);
+  }
+}
