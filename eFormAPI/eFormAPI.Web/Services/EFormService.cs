@@ -10,6 +10,7 @@ using Abstractions;
 using Abstractions.Eforms;
 using eFormCore;
 using Import;
+using Infrastructure.Helpers;
 using Infrastructure.Models;
 using Infrastructure.Models.Import;
 using Infrastructure.Models.Templates;
@@ -551,13 +552,33 @@ public class EFormService(
         var language = await userService.GetCurrentUserLanguage();
         var templateDto = await core.TemplateItemRead(id, language);
         var siteNamesDto = await core.Advanced_SiteItemReadAll();
+        await using var sdkDbContext = core.DbContextHelper.GetDbContext();
+        var hiddenSiteUids = await sdkDbContext.Sites.AsNoTracking()
+            .WhereNotListed(ResignedWorkerRetention.ListedFrom())
+            .Where(s => s.MicrotingUid != null)
+            .Select(s => s.MicrotingUid.Value)
+            .ToListAsync();
+        var deployedSiteUids = templateDto.DeployedSites?.Select(s => s.SiteUId) ?? [];
 
         var deployToMode = new DeployToModel
         {
-            SiteNamesDto = siteNamesDto,
+            SiteNamesDto = DeployToSites(siteNamesDto, hiddenSiteUids, deployedSiteUids),
             TemplateDto = templateDto
         };
         return new OperationDataResult<DeployToModel>(true, deployToMode);
+    }
+
+    /// <summary>
+    /// The sites the deploy dialog lists: <paramref name="sites"/> without those no longer listed
+    /// (<see cref="ResignedWorkerRetention"/>), except a site the eForm is deployed to. Saving the dialog retracts the
+    /// eForm from every site it does not send back, so a deployed site stays in the list.
+    /// </summary>
+    public static List<SiteNameDto> DeployToSites(IEnumerable<SiteNameDto> sites, IEnumerable<int> hiddenSiteUids,
+        IEnumerable<int> deployedSiteUids)
+    {
+        var hidden = hiddenSiteUids.ToHashSet();
+        var deployed = deployedSiteUids.ToHashSet();
+        return sites.Where(s => !hidden.Contains(s.SiteUId) || deployed.Contains(s.SiteUId)).ToList();
     }
 
     public async Task<OperationResult> Deploy(DeployModel deployModel)

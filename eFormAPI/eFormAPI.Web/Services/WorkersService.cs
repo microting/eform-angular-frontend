@@ -11,12 +11,15 @@ namespace eFormAPI.Web.Services;
 using Microting.EformAngularFrontendBase.Infrastructure.Const;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Abstractions;
 using Abstractions.Advanced;
+using Infrastructure.Helpers;
 using Infrastructure.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microting.eForm.Dto;
 using Microting.eFormApi.BasePn.Abstractions;
 using Microting.eFormApi.BasePn.Infrastructure.Models.API;
@@ -32,9 +35,18 @@ public class WorkersService(
     {
         var core = await coreHelper.GetCore();
         var workersDto = await core.Advanced_WorkerReadAll("not_removed", null, null);
+        await using var sdkDbContext = core.DbContextHelper.GetDbContext();
+        var hiddenWorkerUids = await sdkDbContext.Workers.AsNoTracking()
+            .WhereNotListed(ResignedWorkerRetention.ListedFrom())
+            .Select(w => w.MicrotingUid)
+            .ToListAsync();
 
-        return new OperationDataResult<List<WorkerDto>>(true, workersDto);
+        return new OperationDataResult<List<WorkerDto>>(true, ListedOnly(workersDto, hiddenWorkerUids.ToHashSet()));
     }
+
+    /// <summary><paramref name="workers"/> without those no longer listed (<see cref="ResignedWorkerRetention"/>).</summary>
+    public static List<WorkerDto> ListedOnly(IEnumerable<WorkerDto> workers, IReadOnlySet<int> hiddenWorkerUids) =>
+        workers.Where(w => !hiddenWorkerUids.Contains(w.WorkerUId)).ToList();
 
     public async Task<OperationDataResult<WorkerDto>> Read(int id)
     {

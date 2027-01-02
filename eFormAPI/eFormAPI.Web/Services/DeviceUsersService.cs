@@ -43,7 +43,8 @@ public class DeviceUsersService(
                 .Include(x => x.Units)
                 .Include(x => x.SiteWorkers)
                 .ThenInclude(x => x.Worker)
-                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed);
+                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .WhereListed(ResignedWorkerRetention.ListedFrom());
 
             try
             {
@@ -292,7 +293,8 @@ public class DeviceUsersService(
             var sdkDbContext = core.DbContextHelper.GetDbContext();
 
             var sitesQuery = sdkDbContext.Sites
-                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed);
+                .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .WhereListed(ResignedWorkerRetention.ListedFrom());
 
             var deviceUsers = await sitesQuery
                 .Select(x => new CommonDictionaryModel
