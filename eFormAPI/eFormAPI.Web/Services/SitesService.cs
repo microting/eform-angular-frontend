@@ -39,6 +39,7 @@ public class SitesService(
             var sites = await dbContext.Sites
                 .AsNoTracking()
                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .WhereListed(ResignedWorkerRetention.ListedFrom())
                 .Select(x => new CommonDictionaryModel
                 {
                     Id = x.Id,
@@ -68,6 +69,7 @@ public class SitesService(
             var sites = await dbContext.Sites
                 .AsNoTracking()
                 .Where(x => x.WorkflowState != Constants.WorkflowStates.Removed)
+                .WhereListed(ResignedWorkerRetention.ListedFrom())
                 .Select(x => new SiteModel
                 {
                     Id = x.Id,
